@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared Groceries</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1d1d1f;--mut:#6b6b70;--line:#e3e0d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151517;--card:#202024;--ink:#f1f1f3;--mut:#9a9aa2;--line:#34343a}}
+:root[data-theme="dark"]{--bg:#151517;--card:#202024;--ink:#f1f1f3;--mut:#9a9aa2;--line:#34343a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{text-align:center;margin:8px 0 12px;font-size:1.6rem}
+.tabs{display:flex;gap:8px;justify-content:center;margin-bottom:12px}
+.tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 18px;border-radius:999px;font:inherit;cursor:pointer}
+.tabs .on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sum{display:grid;grid-template-columns:1fr 1.25fr 1fr;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-bottom:12px}
+.p{padding:12px 6px;text-align:center}
+.p b{display:block;font-size:1.4rem}
+.p small{display:block;font-size:.75rem;opacity:.85}
+.p span{font-variant-numeric:tabular-nums;font-weight:600}
+.p.JD{background:#4a86e8;color:#fff}
+.p.EJ{background:#ff9900;color:#1d1d1f}
+.mid{background:#434343;color:#fff;padding:10px 6px;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.arrow{font-size:1.5rem;letter-spacing:2px;color:#fbbc04;font-weight:700}
+.owed{font-size:1.5rem;font-weight:700;color:#ff7a72;font-variant-numeric:tabular-nums}
+.who{font-size:.85rem}
+.opt{display:block;text-align:center;color:var(--mut);font-size:.9rem;margin:0 0 12px}
+.undo{display:flex;gap:10px;align-items:center;justify-content:center;margin-bottom:12px;color:var(--mut)}
+.undo button{border:0;background:none;color:#4a86e8;font:inherit;font-weight:600;cursor:pointer}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.cols{grid-template-columns:1fr}}
+.col{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.hd{margin:0;padding:10px;text-align:center;font-size:1.2rem}
+.hd.JD{background:#4a86e8;color:#fff}
+.hd.EJ{background:#ff9900;color:#1d1d1f}
+.add{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--line)}
+.add input{min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px;font:inherit}
+.add .n{flex:1}
+.add .c{width:96px}
+.add button{border:0;border-radius:8px;background:var(--ink);color:var(--bg);padding:8px 14px;font:inherit;cursor:pointer}
+ul{list-style:none;margin:0;padding:0;max-height:420px;overflow-y:auto}
+li{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+li:last-child{border-bottom:0}
+li span:first-child{flex:1;overflow-wrap:anywhere}
+.amt{font-variant-numeric:tabular-nums}
+li button{border:0;background:none;color:var(--mut);cursor:pointer;font-size:1rem;padding:2px 6px}
+.empty{color:var(--mut);justify-content:center}
+.foot{text-align:center;color:var(--mut);font-size:.8rem;margin-top:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>Shared Groceries</h1>
+<nav class="tabs"><button data-t="shared">Shared</button><button data-t="own">Not shared</button></nav>
+<div id="undo" class="undo" hidden><span>Item removed</span><button data-undo>Undo</button></div>
+<p id="msg" class="undo" hidden></p>
+<div id="imp" class="undo" hidden><button data-imp>Import data saved on this device</button></div>
+<section id="sum" class="sum"></section>
+<label id="halfopt" class="opt"><input type="checkbox" id="half"> Split 50/50 (owed = half of the difference)</label>
+<div id="cols" class="cols"></div>
+<p class="foot" id="sync">Loading…</p>
+</main>
+<script>
+const $=id=>document.getElementById(id),P=['JD','EJ'];
+let S={tab:'shared',half:false,items:[]},gone=null,db=null,impDone=false;
+const sum=a=>a.reduce((t,i)=>t+i.cost,0);
+const f=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function oldData(){
+ try{const o=JSON.parse(localStorage.getItem('groc1')),r=[];let t=Date.now();
+  if(o&&o.shared)for(const tab of['shared','own'])for(const w of P)for(const i of(o[tab]&&o[tab][w])||[])r.push({id:String(i.id),tab,who:w,name:i.name,cost:i.cost,ts:t++});
+  return{items:r,half:!!o.half}}catch(e){return{items:[],half:false}}}
+function lsave(){try{localStorage.setItem('groc2',JSON.stringify({items:S.items,half:S.half}))}catch(e){}}
+function loadLocal(){
+ try{const s=JSON.parse(localStorage.getItem('groc2'));if(s&&s.items){S.items=s.items;S.half=!!s.half;return}}catch(e){}
+ const o=oldData();S.items=o.items;S.half=o.half}
+function err(e){const m=$('msg');m.textContent=e&&e.code==='invalid_argument'?'You have view-only access, so changes can’t be saved.':'Couldn’t save. Check your connection.';m.hidden=false}
+const body=i=>({tab:i.tab,who:i.who,name:i.name,cost:i.cost,ts:i.ts});
+async function putItem(it){
+ if(db){try{await db.collection('items').doc(it.id).set(body(it))}catch(e){err(e)}}
+ else{S.items.push(it);lsave();render()}}
+async function delItem(id){
+ if(db){try{await db.collection('items').doc(id).delete()}catch(e){err(e)}}
+ else{S.items=S.items.filter(x=>x.id!==id);lsave();render()}}
+async function setHalf(v){
+ S.half=v;
+ if(db){try{await db.doc('config/main').set({half:v})}catch(e){err(e)}}else lsave();
+ render()}
+
+function render(){
+ const keep={};document.querySelectorAll('.add input').forEach(i=>keep[i.id]=i.value);
+ const k=S.tab,lab=k==='shared'?'Covered cost':'Total';
+ const L={};for(const p of P)L[p]=S.items.filter(i=>i.tab===k&&i.who===p).sort((a,b)=>a.ts-b.ts);
+ const t={JD:sum(L.JD),EJ:sum(L.EJ)};
+ document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===k));
+ $('halfopt').hidden=k!=='shared';$('half').checked=S.half;
+ let mid;
+ if(k==='shared'){
+  const d=Math.abs(t.JD-t.EJ),owed=S.half?d/2:d;
+  if(d<.005)mid='<div class="who">All even</div>';
+  else{const hi=t.JD>t.EJ?'JD':'EJ',lo=hi==='JD'?'EJ':'JD';
+   mid=`<div class="arrow">${hi==='EJ'?'▶▶▶':'◀◀◀'}</div><div class="owed">${f(owed)}</div><div class="who">${lo} owes ${hi}</div>`}
+ }else mid='<div class="who">Not part of the balance</div>';
+ $('sum').innerHTML=P.map((p,i)=>{
+  const box=`<div class="p ${p}"><b>${p}</b><small>${lab}</small><span>${f(t[p])}</span></div>`;
+  return i===0?box+`<div class="mid">${mid}</div>`:box}).join('');
+ $('cols').innerHTML=P.map(p=>{
+  const rows=[...L[p]].reverse().map(i=>`<li><span>${esc(i.name)}</span><span class="amt">${f(i.cost)}</span><button data-del="${esc(i.id)}" aria-label="Delete ${esc(i.name)}">✕</button></li>`).join('')||'<li class="empty">No items yet</li>';
+  return `<div class="col"><h2 class="hd ${p}">${p}</h2><div class="add"><input class="n" id="n${p}" placeholder="Item"><input class="c" id="c${p}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p}">Add</button></div><ul>${rows}</ul></div>`}).join('');
+ for(const id in keep)if($(id))$(id).value=keep[id];
+ $('undo').hidden=!gone;
+ $('imp').hidden=!(db&&!impDone&&S.items.length===0&&oldData().items.length>0);
+}
+function add(p){
+ const n=$('n'+p).value.trim(),c=parseFloat($('c'+p).value);
+ if(!n||!isFinite(c)||c<=0){$(n?'c'+p:'n'+p).focus();return}
+ $('n'+p).value='';$('c'+p).value='';gone=null;$('msg').hidden=true;
+ putItem({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),tab:S.tab,who:p,name:n,cost:c,ts:Date.now()});
+ $('n'+p).focus();
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.t){S.tab=b.dataset.t;gone=null}
+ else if(b.dataset.add)return add(b.dataset.add);
+ else if(b.dataset.del){const it=S.items.find(x=>x.id===b.dataset.del);if(!it)return;gone=it;delItem(it.id)}
+ else if(b.dataset.undo&&gone){const it=gone;gone=null;putItem(it)}
+ else if(b.dataset.imp){impDone=true;$('imp').hidden=true;for(const it of oldData().items)await putItem(it);const o=oldData();if(o.half)setHalf(true);return}
+ else return;
+ render();
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.matches('.add input'))add(e.target.id.slice(1));
+});
+$('half').onchange=e=>setHalf(e.target.checked);
+render();
+(async()=>{
+ let d=null;
+ try{if(window.claude&&claude.use)d=await claude.use('db')}catch(e){}
+ if(!d){loadLocal();$('sync').textContent='Saved on this device only.';render();return}
+ db=d;$('sync').textContent='Connecting…';
+ db.collection('items').onSnapshot(s=>{
+  S.items=s.docs.map(x=>({id:x.id,...x.data()}));
+  $('sync').textContent='Synced with everyone who has this page open.';render()},
+  ()=>{$('sync').textContent='Offline. Changes may not save.'});
+ db.doc('config/main').onSnapshot(s=>{S.half=!!(s.exists&&s.data()&&s.data().half);render()},()=>{});
+})();
+</script>
+</body>
+</html>
