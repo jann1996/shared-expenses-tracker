@@ -88,15 +88,13 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
  <p id="gerr" class="err"></p>
 </section>
 <div id="app" hidden>
- <nav class="tabs"><button data-t="shared">Shared</button><button data-t="own">Not shared</button></nav>
+ <nav class="tabs"><button data-t="shared">Shared</button><button data-t="own">Full item prices</button></nav>
  <p id="note" class="opt"></p>
  <p id="msg" class="undo err" hidden></p>
  <div id="undo" class="undo" hidden><span>Item removed</span><button class="lnk" data-undo>Undo</button></div>
  <section id="sum" class="sum"></section>
- <div id="settle"></div>
- <label id="halfopt" class="opt"><input type="checkbox" id="even"> Split shared items evenly (owed = half of the difference)</label>
+ <label id="halfopt" class="opt"><input type="checkbox" id="even"> I type full prices for shared items (counts half as covered cost)</label>
  <div id="cols" class="cols"></div>
- <div id="addp" class="addp"></div>
  <p class="foot"><button class="lnk" id="exp">⬇ Download Excel copy</button></p>
 </div>
 <div id="hist" class="modal" hidden>
@@ -109,7 +107,7 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
 </div>
 <p class="foot"><span id="sync"></span> <button id="chg" class="lnk" hidden>Change code</button></p>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getFirestore,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -145,22 +143,10 @@ const putItem=(it,act='added')=>w(async()=>{await setDoc(doc(db,base()+'/items/'
 const delItem=it=>w(async()=>{await deleteDoc(doc(db,base()+'/items/'+it.id));await logH('deleted',it)});
 
 function calc(){
- const ppl=S.people,n=ppl.length,sh={},ow={},net={};let T=0;
- ppl.forEach(p=>{sh[p.id]=0;ow[p.id]=0});
- S.items.forEach(i=>{if(!(i.who in sh))return;if(i.tab==='shared'){sh[i.who]+=i.cost;T+=i.cost}else ow[i.who]+=i.cost});
- const fc=n===2&&!S.even?2:1;
- ppl.forEach(p=>net[p.id]=fc*(sh[p.id]-T/n));
- S.items.forEach(i=>{if(i.tab==='own'&&i.who in net&&i.for in net&&i.for!==i.who){net[i.who]+=i.cost;net[i.for]-=i.cost}});
- return{sh,ow,net}}
-function settle(net){
- const a=Object.entries(net);
- const cr=a.filter(x=>x[1]>.005).map(x=>({id:x[0],v:x[1]})).sort((p,q)=>q.v-p.v);
- const dr=a.filter(x=>x[1]<-.005).map(x=>({id:x[0],v:-x[1]})).sort((p,q)=>q.v-p.v),out=[];
- let i=0,j=0;
- while(i<cr.length&&j<dr.length){
-  const m=Math.min(cr[i].v,dr[j].v);out.push({from:dr[j].id,to:cr[i].id,amt:m});
-  cr[i].v-=m;dr[j].v-=m;if(cr[i].v<.005)i++;if(dr[j].v<.005)j++}
- return out}
+ const [A,B]=S.people,sh={[A.id]:0,[B.id]:0},ow={[A.id]:0,[B.id]:0};
+ S.items.forEach(i=>{if(!(i.who in sh))return;if(i.tab==='shared')sh[i.who]+=S.even?i.cost/2:i.cost;else ow[i.who]+=i.cost});
+ const cv={[A.id]:sh[A.id]+ow[A.id],[B.id]:sh[B.id]+ow[B.id]};
+ return{sh,ow,cv,diff:cv[B.id]-cv[A.id]}}
 function groups(list){
  const Y={},cd=today();
  list.forEach(i=>{const d=dateOf(i),y=d.slice(0,4),m=d.slice(5,7);((Y[y]||(Y[y]={}))[m]||(Y[y][m]=[])).push(i)});
@@ -170,25 +156,18 @@ function groups(list){
 function render(){
  if(!code)return;
  const a=document.activeElement,fid=a&&a.id,fpos=a&&a.selectionStart;
- const keep={};document.querySelectorAll('.add input,.add2 input,.add2 select').forEach(i=>keep[i.id]=i.value);
- const k=S.tab,ppl=S.people,n=ppl.length,cd=today(),cy=cd.slice(0,4),cm=cd.slice(5,7);
- const {sh,ow,net}=calc(),tr=settle(net);
- const nm=id=>(ppl.find(p=>p.id===id)||{name:'?'}).name;
+ const keep={};document.querySelectorAll('.add input,.add2 input').forEach(i=>keep[i.id]=i.value);
+ const k=S.tab,ppl=S.people,[A,B]=ppl,cd=today(),cy=cd.slice(0,4),cm=cd.slice(5,7);
+ const {sh,ow,cv,diff}=calc();
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===k));
- $('note').textContent=k==='own'?'Items one person paid for another. The person it’s for owes the full price.':'Items split between everyone.';
- $('halfopt').hidden=n!==2;$('even').checked=S.even;
- const box=p=>{const c=colorOf(p);return `<div class="p" style="background:${c};color:${inkOf(c)}"><b>${esc(p.name)}</b><small>Total paid</small><span>${f(sh[p.id]+ow[p.id])}</span><small>Shared ${f(sh[p.id])} · Not shared ${f(ow[p.id])}</small></div>`};
- let html,st='';
- if(n===2){
-  let mid;
-  if(!tr.length)mid='<div class="who">All even</div>';
-  else{const x=tr[0];mid=`<div class="arrow">${x.to===ppl[1].id?'▶▶▶':'◀◀◀'}</div><div class="owed">${f(x.amt)}</div><div class="who">${esc(nm(x.from))} owes ${esc(nm(x.to))}</div>`}
-  html=box(ppl[0])+`<div class="mid">${mid}</div>`+box(ppl[1]);$('sum').className='sum';
- }else{
-  html=ppl.map(box).join('');$('sum').className='sum multi';
-  st='<div class="settle"><b>Settle up</b>'+(tr.length?'<ul>'+tr.map(x=>`<li><span>${esc(nm(x.from))} pays ${esc(nm(x.to))}</span><span class="amt">${f(x.amt)}</span></li>`).join('')+'</ul>':'<div class="who">All even</div>')+'<small>Shared items are split evenly. Not shared items are owed in full by the person they’re for.</small></div>'}
- $('sum').innerHTML=html;$('settle').innerHTML=st;
- const item=x=>`<li><div class="it"><span>${esc(x.name)}</span><small>${dlabel(dateOf(x))}${x.for&&nm(x.for)!=='?'?' · for '+esc(nm(x.for)):''}</small></div><span class="amt">${f(x.cost)}</span><button data-del="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">✕</button></li>`;
+ $('note').textContent=k==='own'?'Items one person paid in full for the other. The other person owes the full price.':'Items you split between you.';
+ $('even').checked=S.even;
+ const box=p=>{const c=colorOf(p);return `<div class="p" style="background:${c};color:${inkOf(c)}"><b>${esc(p.name)}</b><small>Covered cost</small><span>${f(cv[p.id])}</span><small>Shared ${f(sh[p.id])} · Full price ${f(ow[p.id])}</small></div>`};
+ let mid;
+ if(Math.abs(diff)<.005)mid='<div class="who">All even</div>';
+ else{const hi=diff>0?B:A,lo=diff>0?A:B;mid=`<div class="arrow">${hi===B?'▶▶▶':'◀◀◀'}</div><div class="owed">${f(Math.abs(diff))}</div><div class="who">${esc(lo.name)} owes ${esc(hi.name)}</div>`}
+ $('sum').innerHTML=box(A)+`<div class="mid">${mid}</div>`+box(B);
+ const item=x=>`<li><div class="it"><span>${esc(x.name)}</span><small>${dlabel(dateOf(x))}</small></div><span class="amt">${f(x.cost)}</span><button data-del="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">✕</button></li>`;
  $('cols').innerHTML=ppl.map(p=>{
   const c=colorOf(p),Y=groups(S.items.filter(i=>i.who===p.id&&i.tab===k));
   const body=Object.keys(Y).sort().reverse().map(y=>{
@@ -197,11 +176,8 @@ function render(){
     const arr=ms[m].sort((x,z)=>dateOf(z).localeCompare(dateOf(x))||z.ts-x.ts),mk=k+'|'+y+'-'+m;
     return `<details data-k="${mk}" ${isOpen(mk,y===cy&&m===cm)?'open':''}><summary>${mname(m)}<span class="sub">${arr.length} · ${f(sum(arr))}</span></summary><ul>${arr.map(item).join('')||'<li class="empty">No items yet</li>'}</ul></details>`}).join('');
    return `<details data-k="${yk}" ${isOpen(yk,y===cy)?'open':''}><summary>${y}<span class="sub">${f(ysum)}</span></summary>${mh}</details>`}).join('');
-  const opts=ppl.filter(q=>q.id!==p.id).map(q=>`<option value="${q.id}">For ${esc(q.name)}</option>`).join('')+'<option value="">For myself (nobody owes)</option>';
   const sw=pick===p.id?'<div class="sw">'+COLS.map(([cn,hx])=>`<button data-col="${hx}" data-pid="${p.id}" title="${cn}" aria-label="${cn}" style="background:${hx}"></button>`).join('')+'</div>':'';
-  return `<div class="col" style="--c:${c}"><h2 class="hd" style="background:${c};color:${inkOf(c)}"><input class="nm" data-nm="${p.id}" value="${esc(p.name)}" maxlength="20" aria-label="Name"><button class="pal" data-pal="${p.id}" aria-label="Change color">🎨</button></h2>${sw}<div class="add"><input class="n" id="n${p.id}" placeholder="Item"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><div class="add2"><input type="date" id="d${p.id}" value="${cd}" aria-label="Date">${k==='own'?`<select id="f${p.id}" aria-label="Who is it for">${opts}</select>`:''}</div>${body}</div>`}).join('');
- const last=ppl[n-1],canRm=n>2&&!S.items.some(x=>x.who===last.id||x.for===last.id);
- $('addp').innerHTML=(n<5?`<button data-addp>+ Add person (${n}/5)</button>`:'<span>Maximum of 5 people reached.</span>')+(canRm?` <button class="lnk" data-rmp>Remove ${esc(last.name)}</button>`:'');
+  return `<div class="col" style="--c:${c}"><h2 class="hd" style="background:${c};color:${inkOf(c)}"><input class="nm" data-nm="${p.id}" value="${esc(p.name)}" maxlength="20" aria-label="Name"><button class="pal" data-pal="${p.id}" aria-label="Change color">🎨</button></h2>${sw}<div class="add"><input class="n" id="n${p.id}" placeholder="Item"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><div class="add2"><input type="date" id="d${p.id}" value="${cd}" aria-label="Date"></div>${body}</div>`}).join('');
  for(const id in keep){const e=$(id);if(e&&keep[id]!=='')e.value=keep[id]}
  if(fid&&$(fid)){$(fid).focus();try{$(fid).setSelectionRange(fpos,fpos)}catch(e){}}
  $('undo').hidden=!gone;
@@ -211,7 +187,7 @@ function render(){
 function add(p){
  const n=$('n'+p).value.trim(),c=parseFloat($('c'+p).value);
  if(!n||!isFinite(c)||c<=0){$(n?'c'+p:'n'+p).focus();return}
- const d=$('d'+p).value||today(),fr=S.tab==='own'&&$('f'+p)?$('f'+p).value:'';
+ const d=$('d'+p).value||today(),fr='';
  $('n'+p).value='';$('c'+p).value='';gone=null;$('msg').hidden=true;
  putItem({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),tab:S.tab,who:p,name:n,cost:c,ts:Date.now(),date:d,for:fr});
  $('n'+p).focus();
@@ -221,22 +197,70 @@ const HL={added:'Added',deleted:'Deleted',restored:'Restored'};
 function renderHist(){
  const ppl=S.people,nm=id=>(ppl.find(p=>p.id===id)||{name:'someone'}).name;
  $('me').innerHTML='<option value="">Not set</option>'+ppl.map(p=>`<option value="${p.id}" ${p.id===me?'selected':''}>${esc(p.name)}</option>`).join('');
- $('hlist').innerHTML=S.hist.length?S.hist.map(h=>`<li class="h ${esc(h.act)}"><div class="it"><span><b>${HL[h.act]||esc(h.act)}:</b> ${esc(h.name)} · ${f(h.cost)}</span><small>${esc(nm(h.who))}’s list (${h.tab==='shared'?'Shared':'Not shared'}${h.for?', for '+esc(nm(h.for)):''}) · ${new Date(h.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · by ${h.by?esc(nm(h.by)):'someone'}</small></div><button data-hdel="${esc(h.id)}" aria-label="Remove this history entry">✕</button></li>`).join(''):'<li class="empty">No history yet</li>';
+ $('hlist').innerHTML=S.hist.length?S.hist.map(h=>`<li class="h ${esc(h.act)}"><div class="it"><span><b>${HL[h.act]||esc(h.act)}:</b> ${esc(h.name)} · ${f(h.cost)}</span><small>${esc(nm(h.who))}’s list (${h.tab==='shared'?'Shared':'Full price'}) · ${new Date(h.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · by ${h.by?esc(nm(h.by)):'someone'}</small></div><button data-hdel="${esc(h.id)}" aria-label="Remove this history entry">✕</button></li>`).join(''):'<li class="empty">No history yet</li>';
  $('hclear').hidden=!S.hist.length;
 }
-function exportXlsx(){
- if(!window.XLSX){const m=$('msg');m.textContent='Couldn’t load the Excel tool. Check your internet and try again.';m.hidden=false;return}
- const ppl=S.people,nm=id=>(ppl.find(p=>p.id===id)||{name:'?'}).name;
- const rows=[...S.items].sort((a,b)=>dateOf(a).localeCompare(dateOf(b))||a.ts-b.ts).map(i=>({
-  Date:dateOf(i),Person:nm(i.who),Type:i.tab==='shared'?'Shared':'Not shared',Item:i.name,Cost:i.cost,For:i.tab==='own'&&i.for?nm(i.for):''}));
- const {sh,ow,net}=calc();
- const sm=ppl.map(p=>({Person:p.name,'Shared paid':sh[p.id],'Not shared paid':ow[p.id],'Total paid':sh[p.id]+ow[p.id],'Balance (positive = is owed)':Math.round(net[p.id]*100)/100}));
- const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(rows.length?rows:[{Date:'',Person:'',Type:'',Item:'',Cost:'',For:''}]);
- ws['!cols']=[{wch:12},{wch:16},{wch:12},{wch:28},{wch:12},{wch:16}];
- XLSX.utils.book_append_sheet(wb,ws,'Items');
- const ss=XLSX.utils.json_to_sheet(sm);ss['!cols']=[{wch:16},{wch:14},{wch:16},{wch:14},{wch:28}];
- XLSX.utils.book_append_sheet(wb,ss,'Summary');
- XLSX.writeFile(wb,'shared-groceries-'+today()+'.xlsx');
+const argb=c=>'FF'+c.slice(1).toUpperCase();
+const inkArgb=c=>inkOf(c)==='#fff'?'FFFFFFFF':'FF1D1D1F';
+function sheetFor(wb,name,items){
+ const [A,B]=S.people,half=S.even,ws=wb.addWorksheet(name);
+ const by=(x,y)=>dateOf(x).localeCompare(dateOf(y))||x.ts-y.ts;
+ const get=(id,tab)=>items.filter(i=>i.who===id&&i.tab===tab).sort(by);
+ const lA=get(A.id,'shared'),lB=get(B.id,'shared'),rA=get(A.id,'own'),rB=get(B.id,'own');
+ const last=5+Math.max(lA.length,lB.length,rA.length,rB.length,1);
+ const cov=x=>half?x.cost/2:x.cost,sm=l=>l.reduce((t,x)=>t+x.cost,0),sc=l=>l.reduce((t,x)=>t+cov(x),0);
+ const tA=sc(lA)+sm(rA),tB=sc(lB)+sm(rB),money='#,##0.00';
+ ws.columns=[34,12,16,12,34,3,34,12,3,12,34].map(width=>({width}));
+ const set=(ref,v,o={})=>{
+  const c=ws.getCell(ref),font={bold:!!o.b,size:o.size||11};
+  if(o.color)font.color={argb:o.color};
+  c.value=v;c.font=font;c.alignment={horizontal:o.al||'left',vertical:'middle'};
+  if(o.fill)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.fill}};
+  if(o.fmt)c.numFmt=o.fmt;return c};
+ ws.mergeCells('A1:E1');ws.mergeCells('G1:K1');
+ set('A1','Shared Groceries',{b:1,size:18,al:'center'});set('G1','Full Item Prices',{b:1,size:14,al:'center'});
+ ws.getRow(1).height=30;ws.getRow(2).height=30;
+ [['A2:B2',A],['D2:E2',B],['G2:H2',A],['J2:K2',B]].forEach(([rg,p])=>{
+  ws.mergeCells(rg);set(rg.split(':')[0],p.name,{b:1,size:18,al:'center',fill:argb(colorOf(p)),color:inkArgb(colorOf(p))})});
+ ['A3:B3','D3:E3','G3:H3','J3:K3'].forEach(rg=>{ws.mergeCells(rg);set(rg.split(':')[0],'Covered Cost',{b:1,al:'center'})});
+ const fm=(ref,rg,formula,result)=>{ws.mergeCells(rg);set(ref,{formula,result},{al:'center',fmt:money})};
+ fm('G4','G4:H4',`SUM(H6:H${last})`,sm(rA));
+ fm('J4','J4:K4',`SUM(J6:J${last})`,sm(rB));
+ fm('A4','A4:B4',`SUM(B6:B${last})+G4`,tA);
+ fm('D4','D4:E4',`SUM(D6:D${last})+J4`,tB);
+ set('C2',{formula:'IF(ROUND(D4-A4,2)=0,"=",IF(D4>A4,">>>","<<<"))',result:Math.abs(tB-tA)<.005?'=':tB>tA?'>>>':'<<<'},{b:1,size:20,al:'center',fill:'FF434343',color:'FFFBBC04'});
+ ws.mergeCells('C3:C4');
+ set('C3',{formula:'ABS(D4-A4)',result:Math.abs(tB-tA)},{b:1,size:16,al:'center',color:'FFFF0000',fmt:money});
+ [['A5','Items'],['B5','Costs'],['D5','Costs'],['E5','Items'],['G5','Items'],['H5','Costs'],['J5','Costs'],['K5','Items']].forEach(([r,v])=>set(r,v,{b:1,al:'center',fill:'FFFFE599'}));
+ const black={type:'pattern',pattern:'solid',fgColor:{argb:'FF000000'}};
+ for(let r=5;r<=last;r++)ws.getCell('C'+r).fill=black;
+ for(let r=2;r<=last;r++)ws.getCell('I'+r).fill=black;
+ for(let r=6;r<=last;r++){const k=r-6;
+  if(lA[k]){set('A'+r,lA[k].name);set('B'+r,cov(lA[k]),{fmt:money,al:'right'})}
+  if(lB[k]){set('D'+r,cov(lB[k]),{fmt:money,al:'right'});set('E'+r,lB[k].name)}
+  if(rA[k]){set('G'+r,rA[k].name);set('H'+r,rA[k].cost,{fmt:money,al:'right'})}
+  if(rB[k]){set('J'+r,rB[k].cost,{fmt:money,al:'right'});set('K'+r,rB[k].name)}}
+ ws.views=[{state:'frozen',ySplit:5}];
+}
+async function exportXlsx(){
+ const m=$('msg');
+ if(!window.ExcelJS){m.textContent='Couldn’t load the Excel tool. Check your internet and try again.';m.hidden=false;return}
+ try{
+  const wb=new ExcelJS.Workbook();
+  sheetFor(wb,'All',S.items);
+  [...new Set(S.items.map(i=>dateOf(i).slice(0,7)))].sort().forEach(ym=>
+   sheetFor(wb,mname(ym.slice(5))+' '+ym.slice(0,4),S.items.filter(i=>dateOf(i).startsWith(ym))));
+  const lg=wb.addWorksheet('Log');
+  lg.columns=[{header:'Date',width:12},{header:'Person',width:16},{header:'Type',width:30},{header:'Item',width:34},{header:'Cost entered',width:14}];
+  lg.getRow(1).font={bold:true};
+  [...S.items].sort((x,y)=>dateOf(x).localeCompare(dateOf(y))||x.ts-y.ts).forEach(i=>{
+   const p=S.people.find(q=>q.id===i.who);
+   if(p)lg.addRow([dateOf(i),p.name,i.tab==='shared'?'Shared':'Full price (paid for the other)',i.name,i.cost])});
+  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download='shared-groceries-'+today()+'.xlsx';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+ }catch(e){m.textContent='Couldn’t create the Excel file.';m.hidden=false}
 }
 function connect(c){
  unsubs.forEach(u=>u());unsubs=[];
@@ -247,7 +271,7 @@ function connect(c){
  unsubs.push(onSnapshot(collection(db,b+'/history'),s=>{S.hist=s.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>y.ts-x.ts);renderHist()},()=>{}));
  unsubs.push(onSnapshot(doc(db,b+'/meta/config'),s=>{
   const d=s.exists()?s.data():null;
-  S.people=d&&d.people&&d.people.length?d.people:DEF();S.even=!!(d&&d.even);render()},fail));
+  S.people=d&&d.people&&d.people.length>=2?d.people.slice(0,2):DEF();S.even=!!(d&&d.even);render()},fail));
  render();
 }
 function join(){
@@ -274,11 +298,6 @@ document.addEventListener('click',e=>{
  else if(d.undo!==undefined&&gone){const it=gone;gone=null;putItem(it,'restored')}
  else if(d.pal){pick=pick===d.pal?null:d.pal}
  else if(d.col){S.people=S.people.map(p=>p.id===d.pid?{...p,color:d.col}:p);pick=null;saveCfg()}
- else if(d.addp!==undefined){
-  const id=['p1','p2','p3','p4','p5'].find(x=>!S.people.some(p=>p.id===x));
-  if(!id||S.people.length>=5)return;
-  S.people=[...S.people,{id,name:'Person '+id.slice(1),color:DCOL[+id.slice(1)-1]}];saveCfg()}
- else if(d.rmp!==undefined){S.people=S.people.slice(0,-1);saveCfg()}
  else return;
  render();
 });
