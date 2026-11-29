@@ -88,9 +88,11 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
  <label id="halfopt" class="opt"><input type="checkbox" id="even"> Split shared items evenly (owed = half of the difference)</label>
  <div id="cols" class="cols"></div>
  <div id="addp" class="addp"></div>
+ <p class="foot"><button class="lnk" id="exp">⬇ Download Excel copy</button></p>
 </div>
 <p class="foot"><span id="sync"></span> <button id="chg" class="lnk" hidden>Change code</button></p>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getFirestore,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -196,6 +198,20 @@ function add(p){
  $('n'+p).focus();
 }
 
+function exportXlsx(){
+ if(!window.XLSX){const m=$('msg');m.textContent='Couldn’t load the Excel tool. Check your internet and try again.';m.hidden=false;return}
+ const ppl=S.people,nm=id=>(ppl.find(p=>p.id===id)||{name:'?'}).name;
+ const rows=[...S.items].sort((a,b)=>dateOf(a).localeCompare(dateOf(b))||a.ts-b.ts).map(i=>({
+  Date:dateOf(i),Person:nm(i.who),Type:i.tab==='shared'?'Shared':'Not shared',Item:i.name,Cost:i.cost,For:i.tab==='own'&&i.for?nm(i.for):''}));
+ const {sh,ow,net}=calc();
+ const sm=ppl.map(p=>({Person:p.name,'Shared paid':sh[p.id],'Not shared paid':ow[p.id],'Total paid':sh[p.id]+ow[p.id],'Balance (positive = is owed)':Math.round(net[p.id]*100)/100}));
+ const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(rows.length?rows:[{Date:'',Person:'',Type:'',Item:'',Cost:'',For:''}]);
+ ws['!cols']=[{wch:12},{wch:16},{wch:12},{wch:28},{wch:12},{wch:16}];
+ XLSX.utils.book_append_sheet(wb,ws,'Items');
+ const ss=XLSX.utils.json_to_sheet(sm);ss['!cols']=[{wch:16},{wch:14},{wch:16},{wch:14},{wch:28}];
+ XLSX.utils.book_append_sheet(wb,ss,'Summary');
+ XLSX.writeFile(wb,'shared-groceries-'+today()+'.xlsx');
+}
 function connect(c){
  unsubs.forEach(u=>u());unsubs=[];
  $('gate').hidden=true;$('app').hidden=false;$('chg').hidden=false;$('sync').textContent='Connecting…';
@@ -217,6 +233,7 @@ function join(){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(b.id==='go')return join();
+ if(b.id==='exp')return exportXlsx();
  if(b.id==='chg'){
   unsubs.forEach(u=>u());unsubs=[];code=null;S.items=[];try{localStorage.removeItem('grocCode')}catch(x){}
   $('gate').hidden=false;$('app').hidden=true;b.hidden=true;$('sync').textContent='';return}
