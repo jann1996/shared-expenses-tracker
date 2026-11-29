@@ -75,11 +75,25 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
 .mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:1.2rem}
 .mbox select{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px;font:inherit}
 .h.added b{color:#2e9e5b}.h.deleted b{color:#e5322d}.h.restored b{color:#4a86e8}
+.tb{grid-column:3;justify-self:end;display:flex;gap:6px}
+@media (max-width:520px){.lbl{display:none}.top h1{font-size:1.25rem}}
+#graph .mbox{max-width:680px}
+.gt{display:flex;gap:8px;justify-content:center;margin:6px 0 10px;flex-wrap:wrap}
+.gt button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 12px;border-radius:999px;font-size:.9rem}
+.gt .on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chart{width:100%;height:auto;display:block}
+.chart text{fill:var(--mut);font-size:11px}
+.chart .gl{stroke:var(--line);stroke-width:1}
+.chart .zl{stroke:var(--mut);stroke-width:1.5}
+.legend{display:flex;gap:14px;justify-content:center;font-size:.85rem;color:var(--mut);margin-top:6px}
+.sq{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.info p{margin:0 0 10px}
+.foot select{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:2px 4px;font:inherit}
 </style>
 </head>
 <body>
 <main>
-<div class="top"><h1>Shared Groceries</h1><button id="hbtn" class="hb" hidden>🕘 History</button></div>
+<div class="top"><h1>Shared Groceries</h1><div class="tb"><button id="gbtn" class="hb" hidden aria-label="Graph">📊<span class="lbl"> Graph</span></button><button id="ibtn" class="hb" aria-label="How the app works">ⓘ<span class="lbl"> Info</span></button><button id="hbtn" class="hb" hidden aria-label="History">🕘<span class="lbl"> History</span></button></div></div>
 <section id="gate" class="gate" hidden>
  <b>Enter your group code</b>
  <p>Everyone sharing this list types the same code. Keep it private.</p>
@@ -100,12 +114,33 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
 <div id="hist" class="modal" hidden>
  <div class="mbox" role="dialog" aria-label="History">
   <div class="mh"><b>History</b><button id="hx" class="lnk">✕ Close</button></div>
-  <label class="opt">On this device, I am: <select id="me"></select></label>
   <ul id="hlist"></ul>
   <p class="foot"><button id="hclear" class="lnk">Clear all history</button></p>
  </div>
 </div>
-<p class="foot"><span id="sync"></span> <button id="chg" class="lnk" hidden>Change code</button></p>
+<div id="graph" class="modal" hidden>
+ <div class="mbox" role="dialog" aria-label="Graph">
+  <div class="mh"><b>Graph</b><button class="lnk" data-close>✕ Close</button></div>
+  <div class="gt"><button data-gv="bal">Balance over time</button><button data-gv="mon">Monthly covered cost</button></div>
+  <div id="gbody"></div>
+ </div>
+</div>
+<div id="info" class="modal" hidden>
+ <div class="mbox info" role="dialog" aria-label="How this app works">
+  <div class="mh"><b>How this app works</b><button class="lnk" data-close>✕ Close</button></div>
+  <p><b>Group code.</b> Everyone who types the same code sees the same list. The data is stored online and updates live. Keep the code private. “Change code” at the bottom switches this device to another code.</p>
+  <p><b>Two tabs.</b> <i>Shared</i> is for items you split. <i>Full item prices</i> is for items one person paid in full for the other, so the other person owes the whole price.</p>
+  <p><b>Adding items.</b> Add each item under the person who paid. Type the item and the cost, check the date (it starts as today), then tap Add.</p>
+  <p><b>Covered cost.</b> This is what each person has covered: their shared items plus their full-price items. If the box “I type full prices” is ticked, shared items count as half, because the other person only owes half.</p>
+  <p><b>Arrow and amount.</b> The arrow points to the person who covered more. The amount in the middle is what the other person owes.</p>
+  <p><b>Lists.</b> Items are grouped by year and month. Tap a year or month to open or close it. Tap ✕ on an item to delete it, and use Undo right after if it was a mistake.</p>
+  <p><b>History (🕘).</b> A log of items that were added or deleted. Choose your name next to “I’m” at the bottom of the page, so it shows who did what.</p>
+  <p><b>Graph (📊).</b> Shows how the balance changes over time, and how much each person covered per month.</p>
+  <p><b>Excel.</b> The button at the bottom downloads a copy that looks like your spreadsheet.</p>
+  <p><b>Names and colors.</b> Tap a name to rename it. Tap 🎨 to pick a color.</p>
+ </div>
+</div>
+<p class="foot"><span id="sync"></span> <button id="chg" class="lnk" hidden>Change code</button> <span id="meb" hidden>· <label>I’m <select id="me" aria-label="Current user on this device"></select></label></span></p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script type="module">
@@ -128,7 +163,7 @@ const dlabel=s=>new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10)).toLocaleD
 const sum=a=>a.reduce((t,i)=>t+i.cost,0);
 const f=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={tab:'shared',people:DEF(),even:false,items:[],hist:[]},code=null,gone=null,pick=null,unsubs=[],UI={},me='';
+let S={tab:'shared',people:DEF(),even:true,items:[],hist:[]},code=null,gone=null,pick=null,unsubs=[],UI={},me='',gv='bal';
 try{code=localStorage.getItem('grocCode');me=localStorage.getItem('grocMe')||''}catch(e){}
 const isOpen=(k,d)=>k in UI?UI[k]:d;
 
@@ -182,6 +217,8 @@ function render(){
  if(fid&&$(fid)){$(fid).focus();try{$(fid).setSelectionRange(fpos,fpos)}catch(e){}}
  $('undo').hidden=!gone;
  if(!$('hist').hidden)renderHist();
+ if(!$('graph').hidden)renderGraph();
+ renderMe();
 }
 
 function add(p){
@@ -193,10 +230,53 @@ function add(p){
  $('n'+p).focus();
 }
 
+const kfmt=n=>{const a=Math.abs(n);return(n<0?'-':'')+(a>=1000?(a/1000).toFixed(a>=10000?0:1).replace('.0','')+'k':Math.round(a))};
+const dnum=d=>Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/864e5;
+function renderGraph(){
+ const [A,B]=S.people,cA=colorOf(A),cB=colorOf(B);
+ const cov=i=>i.tab==='shared'&&S.even?i.cost/2:i.cost;
+ const its=S.items.filter(i=>i.who===A.id||i.who===B.id).sort((x,y)=>dateOf(x).localeCompare(dateOf(y))||x.ts-y.ts);
+ document.querySelectorAll('.gt button').forEach(b=>b.classList.toggle('on',b.dataset.gv===gv));
+ if(!its.length){$('gbody').innerHTML='<p class="opt">Add some items to see the graph.</p>';return}
+ const W=600,H=270,L=52,R=14,T=18,Bm=34,iw=W-L-R,ih=H-T-Bm;
+ let s='',note='';
+ if(gv==='bal'){
+  let cum=0;const pts=[];
+  its.forEach(i=>{cum+=i.who===B.id?cov(i):-cov(i);const d=dateOf(i);if(pts.length&&pts[pts.length-1].d===d)pts[pts.length-1].y=cum;else pts.push({d,y:cum})});
+  const x0=dnum(pts[0].d),x1=dnum(pts[pts.length-1].d);
+  let lo=Math.min(0,...pts.map(p=>p.y)),hi=Math.max(0,...pts.map(p=>p.y));
+  if(hi-lo<1){hi+=1;lo-=1}
+  const pd=(hi-lo)*.1;hi+=pd;lo-=pd;
+  const X=d=>L+(x1===x0?iw/2:(dnum(d)-x0)/(x1-x0)*iw),Y=v=>T+(hi-v)/(hi-lo)*ih;
+  for(let i=0;i<5;i++){const v=lo+(hi-lo)*i/4,y=Y(v);s+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"/><text x="${L-6}" y="${y+4}" text-anchor="end">${kfmt(v)}</text>`}
+  s+=`<line class="zl" x1="${L}" x2="${W-R}" y1="${Y(0)}" y2="${Y(0)}"/>`;
+  s+=`<polyline fill="none" stroke="#4a86e8" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>X(p.d).toFixed(1)+','+Y(p.y).toFixed(1)).join(' ')}"/>`;
+  pts.forEach(p=>{s+=`<circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="4" fill="#4a86e8"><title>${dlabel(p.d)}: ${p.y>0.004?esc(A.name)+' owes '+esc(B.name)+' '+f(p.y):p.y<-0.004?esc(B.name)+' owes '+esc(A.name)+' '+f(-p.y):'All even'}</title></circle>`});
+  [...new Set([0,Math.floor((pts.length-1)/2),pts.length-1])].forEach(i=>{s+=`<text x="${X(pts[i].d).toFixed(1)}" y="${H-10}" text-anchor="middle">${dlabel(pts[i].d)}</text>`});
+  s+=`<text x="${L+4}" y="${T+10}">▲ ${esc(A.name)} owes ${esc(B.name)}</text><text x="${L+4}" y="${H-Bm-6}">▼ ${esc(B.name)} owes ${esc(A.name)}</text>`;
+  const last=pts[pts.length-1].y;
+  note=Math.abs(last)<.005?'Right now: all even.':`Right now: ${esc(last>0?A.name:B.name)} owes ${esc(last>0?B.name:A.name)} ${f(Math.abs(last))}.`;
+ }else{
+  const M={};its.forEach(i=>{const m=dateOf(i).slice(0,7);(M[m]||(M[m]={[A.id]:0,[B.id]:0}))[i.who]+=cov(i)});
+  const ms=Object.keys(M).sort().slice(-12),mx=Math.max(1,...ms.flatMap(m=>[M[m][A.id],M[m][B.id]]));
+  const Y=v=>T+(1-v/mx)*ih,gw=iw/ms.length,bw=Math.min(28,gw*.36);
+  for(let i=0;i<5;i++){const v=mx*i/4,y=Y(v);s+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"/><text x="${L-6}" y="${y+4}" text-anchor="end">${kfmt(v)}</text>`}
+  ms.forEach((m,k)=>{
+   const cx=L+gw*(k+.5);
+   [[A,cA,-bw-1],[B,cB,1]].forEach(([p,c,dx])=>{const v=M[m][p.id];s+=`<rect x="${(cx+dx).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(T+ih-Y(v)).toFixed(1)}" rx="2" fill="${c}"><title>${esc(p.name)} · ${mname(m.slice(5))} ${m.slice(0,4)}: ${f(v)}</title></rect>`});
+   s+=`<text x="${cx.toFixed(1)}" y="${H-10}" text-anchor="middle">${mname(m.slice(5)).slice(0,3)}${ms.length>1&&(k===0||m.slice(5)==='01')?' ’'+m.slice(2,4):''}</text>`});
+  note='Hover or tap a bar to see the amount.';
+ }
+ const lg=gv==='mon'?`<div class="legend"><span><i class="sq" style="background:${cA}"></i>${esc(A.name)}</span><span><i class="sq" style="background:${cB}"></i>${esc(B.name)}</span></div>`:'';
+ $('gbody').innerHTML=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${gv==='bal'?'Balance over time':'Monthly covered cost'}">${s}</svg>${lg}<p class="opt">${note}</p>`;
+}
+function renderMe(){
+ const h='<option value="">not set</option>'+S.people.map(p=>`<option value="${p.id}" ${p.id===me?'selected':''}>${esc(p.name)}</option>`).join('');
+ if($('me').innerHTML!==h)$('me').innerHTML=h;
+}
 const HL={added:'Added',deleted:'Deleted',restored:'Restored'};
 function renderHist(){
  const ppl=S.people,nm=id=>(ppl.find(p=>p.id===id)||{name:'someone'}).name;
- $('me').innerHTML='<option value="">Not set</option>'+ppl.map(p=>`<option value="${p.id}" ${p.id===me?'selected':''}>${esc(p.name)}</option>`).join('');
  $('hlist').innerHTML=S.hist.length?S.hist.map(h=>`<li class="h ${esc(h.act)}"><div class="it"><span><b>${HL[h.act]||esc(h.act)}:</b> ${esc(h.name)} · ${f(h.cost)}</span><small>${esc(nm(h.who))}’s list (${h.tab==='shared'?'Shared':'Full price'}) · ${new Date(h.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · by ${h.by?esc(nm(h.by)):'someone'}</small></div><button data-hdel="${esc(h.id)}" aria-label="Remove this history entry">✕</button></li>`).join(''):'<li class="empty">No history yet</li>';
  $('hclear').hidden=!S.hist.length;
 }
@@ -226,8 +306,8 @@ function sheetFor(wb,name,items){
  const fm=(ref,rg,formula,result)=>{ws.mergeCells(rg);set(ref,{formula,result},{al:'center',fmt:money})};
  fm('G4','G4:H4',`SUM(H6:H${last})`,sm(rA));
  fm('J4','J4:K4',`SUM(J6:J${last})`,sm(rB));
- fm('A4','A4:B4',`SUM(B6:B${last})+G4`,tA);
- fm('D4','D4:E4',`SUM(D6:D${last})+J4`,tB);
+ fm('A4','A4:B4',`SUM(B6:B${last})${half?'/2':''}+G4`,tA);
+ fm('D4','D4:E4',`SUM(D6:D${last})${half?'/2':''}+J4`,tB);
  set('C2',{formula:'IF(ROUND(D4-A4,2)=0,"=",IF(D4>A4,">>>","<<<"))',result:Math.abs(tB-tA)<.005?'=':tB>tA?'>>>':'<<<'},{b:1,size:20,al:'center',fill:'FF434343',color:'FFFBBC04'});
  ws.mergeCells('C3:C4');
  set('C3',{formula:'ABS(D4-A4)',result:Math.abs(tB-tA)},{b:1,size:16,al:'center',color:'FFFF0000',fmt:money});
@@ -236,8 +316,8 @@ function sheetFor(wb,name,items){
  for(let r=5;r<=last;r++)ws.getCell('C'+r).fill=black;
  for(let r=2;r<=last;r++)ws.getCell('I'+r).fill=black;
  for(let r=6;r<=last;r++){const k=r-6;
-  if(lA[k]){set('A'+r,lA[k].name);set('B'+r,cov(lA[k]),{fmt:money,al:'right'})}
-  if(lB[k]){set('D'+r,cov(lB[k]),{fmt:money,al:'right'});set('E'+r,lB[k].name)}
+  if(lA[k]){set('A'+r,lA[k].name);set('B'+r,lA[k].cost,{fmt:money,al:'right'})}
+  if(lB[k]){set('D'+r,lB[k].cost,{fmt:money,al:'right'});set('E'+r,lB[k].name)}
   if(rA[k]){set('G'+r,rA[k].name);set('H'+r,rA[k].cost,{fmt:money,al:'right'})}
   if(rB[k]){set('J'+r,rB[k].cost,{fmt:money,al:'right'});set('K'+r,rB[k].name)}}
  ws.views=[{state:'frozen',ySplit:5}];
@@ -264,14 +344,14 @@ async function exportXlsx(){
 }
 function connect(c){
  unsubs.forEach(u=>u());unsubs=[];
- $('gate').hidden=true;$('app').hidden=false;$('chg').hidden=false;$('hbtn').hidden=false;$('sync').textContent='Connecting…';
+ $('gate').hidden=true;$('app').hidden=false;$('chg').hidden=false;$('hbtn').hidden=false;$('gbtn').hidden=false;$('meb').hidden=false;$('sync').textContent='Connecting…';
  const b='households/'+c;
  unsubs.push(onSnapshot(collection(db,b+'/items'),s=>{
   S.items=s.docs.map(d=>({id:d.id,...d.data()}));$('sync').textContent='Synced';render()},fail));
  unsubs.push(onSnapshot(collection(db,b+'/history'),s=>{S.hist=s.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>y.ts-x.ts);renderHist()},()=>{}));
  unsubs.push(onSnapshot(doc(db,b+'/meta/config'),s=>{
   const d=s.exists()?s.data():null;
-  S.people=d&&d.people&&d.people.length>=2?d.people.slice(0,2):DEF();S.even=!!(d&&d.even);render()},fail));
+  S.people=d&&d.people&&d.people.length>=2?d.people.slice(0,2):DEF();S.even=d&&typeof d.even==='boolean'?d.even:true;render()},fail));
  render();
 }
 function join(){
@@ -287,11 +367,15 @@ document.addEventListener('click',e=>{
  if(b.id==='exp')return exportXlsx();
  if(b.id==='hbtn'){$('hist').hidden=false;renderHist();return}
  if(b.id==='hx'){$('hist').hidden=true;return}
+ if(b.id==='gbtn'){$('graph').hidden=false;renderGraph();return}
+ if(b.id==='ibtn'){$('info').hidden=false;return}
+ if(d.gv){gv=d.gv;renderGraph();return}
+ if(d.close!==undefined){b.closest('.modal').hidden=true;return}
  if(d.hdel){w(()=>deleteDoc(doc(db,base()+'/history/'+d.hdel)));return}
  if(b.id==='hclear'){if(!confirm('Clear the whole history? This can’t be undone.'))return;S.hist.forEach(h=>w(()=>deleteDoc(doc(db,base()+'/history/'+h.id))));return}
  if(b.id==='chg'){
   unsubs.forEach(u=>u());unsubs=[];code=null;S.items=[];try{localStorage.removeItem('grocCode')}catch(x){}
-  $('gate').hidden=false;$('app').hidden=true;b.hidden=true;$('hbtn').hidden=true;$('hist').hidden=true;S.hist=[];$('sync').textContent='';return}
+  $('gate').hidden=false;$('app').hidden=true;b.hidden=true;$('hbtn').hidden=true;$('gbtn').hidden=true;$('meb').hidden=true;['hist','graph','info'].forEach(x=>$(x).hidden=true);S.hist=[];$('sync').textContent='';return}
  if(d.t){S.tab=d.t;gone=null}
  else if(d.add)return add(d.add);
  else if(d.del){const it=S.items.find(x=>x.id===d.del);if(!it)return;gone=it;delItem(it)}
@@ -308,7 +392,7 @@ document.addEventListener('change',e=>{
  if(t.id==='me'){me=t.value;try{localStorage.setItem('grocMe',me)}catch(x){}}
 });
 document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)UI[k]=e.target.open},true);
-document.addEventListener('click',e=>{if(e.target.id==='hist')e.target.hidden=true});
+document.addEventListener('click',e=>{if(e.target.classList&&e.target.classList.contains('modal'))e.target.hidden=true});
 document.addEventListener('keydown',e=>{
  if(e.key!=='Enter')return;
  if(e.target.id==='code')join();
