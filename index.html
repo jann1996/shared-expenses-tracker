@@ -23,11 +23,11 @@ button{font:inherit;cursor:pointer}
 .gate button,.addp button:first-child{border:0;border-radius:8px;background:var(--ink);color:var(--bg);padding:9px 16px}
 .err{color:#e5322d;font-size:.9rem;min-height:1.2em}
 .sum{display:grid;grid-template-columns:1fr 1.25fr 1fr;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-bottom:12px}
-.sum.multi{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.sum.multi{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 .p{padding:12px 6px;text-align:center}
 .p b{display:block;font-size:1.2rem;overflow-wrap:anywhere}
-.p small{display:block;font-size:.75rem;opacity:.85}
-.p span{font-variant-numeric:tabular-nums;font-weight:600}
+.p small{display:block;font-size:.72rem;opacity:.85}
+.p span{font-variant-numeric:tabular-nums;font-weight:700;font-size:1.05rem}
 .mid{background:#434343;color:#fff;padding:10px 6px;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:2px}
 .arrow{font-size:1.5rem;letter-spacing:2px;color:#fbbc04;font-weight:700}
 .owed{font-size:1.5rem;font-weight:700;color:#ff7a72;font-variant-numeric:tabular-nums}
@@ -37,19 +37,30 @@ button{font:inherit;cursor:pointer}
 .opt{display:block;text-align:center;color:var(--mut);font-size:.9rem;margin:0 0 12px}
 .undo{display:flex;gap:10px;align-items:center;justify-content:center;margin-bottom:12px;color:var(--mut)}
 .lnk{border:0;background:none;color:#4a86e8;font-weight:600;padding:2px 6px}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;align-items:start}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;align-items:start}
 .col{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.hd{margin:0;padding:6px 10px}
-.nm{width:100%;border:0;background:transparent;color:inherit;font:inherit;font-size:1.2rem;font-weight:700;text-align:center;padding:4px}
-.add{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--line)}
-.add input{min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px;font:inherit}
+.hd{margin:0;padding:6px 10px;display:flex;align-items:center;gap:6px}
+.nm{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;font-size:1.2rem;font-weight:700;text-align:center;padding:4px}
+.pal{border:0;background:rgba(255,255,255,.35);border-radius:8px;padding:4px 7px}
+.sw{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border-bottom:1px solid var(--line);justify-content:center}
+.sw button{width:28px;height:28px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+.add,.add2{display:flex;gap:6px;padding:10px 10px 0}
+.add2{padding:6px 10px 10px;border-bottom:1px solid var(--line)}
+.add input,.add2 input,.add2 select{min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px;font:inherit}
+.add2 select{flex:1}
 .add .n{flex:1}
 .add .c{width:96px}
 .add button{border:0;border-radius:8px;background:var(--ink);color:var(--bg);padding:8px 14px}
-ul{list-style:none;margin:0;padding:0;max-height:420px;overflow-y:auto}
-li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--line)}
-li:last-child{border-bottom:0}
-li span:first-child{flex:1;overflow-wrap:anywhere}
+details{border-bottom:1px solid var(--line)}
+details:last-child{border-bottom:0}
+summary{cursor:pointer;padding:9px 10px;font-weight:700;display:flex;justify-content:space-between;gap:8px}
+details details summary{font-weight:500;padding-left:22px}
+.sub{color:var(--mut);font-weight:400;font-size:.85rem}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px 8px 22px;border-top:1px solid var(--line)}
+.it{flex:1;min-width:0}
+.it span{display:block;overflow-wrap:anywhere}
+.it small{color:var(--mut)}
 .amt{font-variant-numeric:tabular-nums}
 li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6px}
 .empty{color:var(--mut);justify-content:center}
@@ -69,11 +80,12 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
 </section>
 <div id="app" hidden>
  <nav class="tabs"><button data-t="shared">Shared</button><button data-t="own">Not shared</button></nav>
+ <p id="note" class="opt"></p>
  <p id="msg" class="undo err" hidden></p>
  <div id="undo" class="undo" hidden><span>Item removed</span><button class="lnk" data-undo>Undo</button></div>
  <section id="sum" class="sum"></section>
  <div id="settle"></div>
- <label id="halfopt" class="opt"><input type="checkbox" id="even"> Split evenly (owed = half of the difference)</label>
+ <label id="halfopt" class="opt"><input type="checkbox" id="even"> Split shared items evenly (owed = half of the difference)</label>
  <div id="cols" class="cols"></div>
  <div id="addp" class="addp"></div>
 </div>
@@ -85,13 +97,23 @@ import {getFirestore,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://w
 const cfg={apiKey:"AIzaSyCHuGqi1z_zJmGw9M5kowrWMJRuwhrYVmg",authDomain:"shared-groceries-8376f.firebaseapp.com",projectId:"shared-groceries-8376f",appId:"1:61087621155:web:a144cdffe6aee7ea0a9196"};
 const db=getFirestore(initializeApp(cfg));
 const $=id=>document.getElementById(id);
-const PAL=[['#4a86e8','#fff'],['#ff9900','#1d1d1f'],['#2e9e5b','#fff'],['#8e5bd6','#fff'],['#d6457a','#fff']];
-const DEF=()=>[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}];
+const COLS=[['Blue','#2f6fed'],['Red','#e53935'],['Yellow','#fdd835'],['Green','#2e9e5b'],['Orange','#fb8c00'],['Purple','#8e5bd6'],['Pink','#ec407a'],['Teal','#00acc1'],['Brown','#8d6e63'],['Gray','#757575']];
+const DCOL=['#2f6fed','#fb8c00','#2e9e5b','#8e5bd6','#e53935'];
+const colorOf=p=>p.color||DCOL[(+p.id.slice(1)-1)%5];
+const inkOf=c=>{const n=parseInt(c.slice(1),16);return .299*(n>>16)+.587*(n>>8&255)+.114*(n&255)>160?'#1d1d1f':'#fff'};
+const DEF=()=>[{id:'p1',name:'Person 1',color:DCOL[0]},{id:'p2',name:'Person 2',color:DCOL[1]}];
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const dateOf=i=>i.date||ymd(new Date(i.ts||Date.now()));
+const mname=m=>new Date(2000,+m-1,1).toLocaleString('en-US',{month:'long'});
+const dlabel=s=>new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10)).toLocaleDateString('en-US',{month:'short',day:'numeric'});
 const sum=a=>a.reduce((t,i)=>t+i.cost,0);
 const f=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={tab:'shared',people:DEF(),even:false,items:[]},code=null,gone=null,unsubs=[];
+let S={tab:'shared',people:DEF(),even:false,items:[]},code=null,gone=null,pick=null,unsubs=[],UI={};
 try{code=localStorage.getItem('grocCode')}catch(e){}
+const isOpen=(k,d)=>k in UI?UI[k]:d;
 
 const base=()=>'households/'+code;
 const fail=e=>{
@@ -99,51 +121,68 @@ const fail=e=>{
  const m=$('msg');m.textContent=e&&e.code==='permission-denied'?'Access denied. Check the Firestore rules.':'Couldn’t save. Check your connection.';m.hidden=false};
 const w=async fn=>{try{await fn()}catch(e){fail(e)}};
 const saveCfg=()=>w(()=>setDoc(doc(db,base()+'/meta/config'),{people:S.people,even:S.even}));
-const putItem=it=>w(()=>setDoc(doc(db,base()+'/items/'+it.id),{tab:it.tab,who:it.who,name:it.name,cost:it.cost,ts:it.ts}));
+const putItem=it=>w(()=>setDoc(doc(db,base()+'/items/'+it.id),{tab:it.tab,who:it.who,name:it.name,cost:it.cost,ts:it.ts,date:it.date||'',for:it.for||''}));
 const delItem=id=>w(()=>deleteDoc(doc(db,base()+'/items/'+id)));
 
-function settle(t,ppl,even){
- const n=ppl.length,tot=ppl.reduce((a,p)=>a+t[p.id],0);
- if(n===2&&!even){
-  const [a,b]=ppl,d=t[a.id]-t[b.id];
-  return Math.abs(d)<.005?[]:[{from:d>0?b.id:a.id,to:d>0?a.id:b.id,amt:Math.abs(d)}]}
- const net=ppl.map(p=>({id:p.id,v:t[p.id]-tot/n}));
- const cr=net.filter(x=>x.v>.005).sort((a,b)=>b.v-a.v);
- const dr=net.filter(x=>x.v<-.005).map(x=>({id:x.id,v:-x.v})).sort((a,b)=>b.v-a.v),out=[];
+function calc(){
+ const ppl=S.people,n=ppl.length,sh={},ow={},net={};let T=0;
+ ppl.forEach(p=>{sh[p.id]=0;ow[p.id]=0});
+ S.items.forEach(i=>{if(!(i.who in sh))return;if(i.tab==='shared'){sh[i.who]+=i.cost;T+=i.cost}else ow[i.who]+=i.cost});
+ const fc=n===2&&!S.even?2:1;
+ ppl.forEach(p=>net[p.id]=fc*(sh[p.id]-T/n));
+ S.items.forEach(i=>{if(i.tab==='own'&&i.who in net&&i.for in net&&i.for!==i.who){net[i.who]+=i.cost;net[i.for]-=i.cost}});
+ return{sh,ow,net}}
+function settle(net){
+ const a=Object.entries(net);
+ const cr=a.filter(x=>x[1]>.005).map(x=>({id:x[0],v:x[1]})).sort((p,q)=>q.v-p.v);
+ const dr=a.filter(x=>x[1]<-.005).map(x=>({id:x[0],v:-x[1]})).sort((p,q)=>q.v-p.v),out=[];
  let i=0,j=0;
  while(i<cr.length&&j<dr.length){
   const m=Math.min(cr[i].v,dr[j].v);out.push({from:dr[j].id,to:cr[i].id,amt:m});
   cr[i].v-=m;dr[j].v-=m;if(cr[i].v<.005)i++;if(dr[j].v<.005)j++}
  return out}
+function groups(list){
+ const Y={},cd=today();
+ list.forEach(i=>{const d=dateOf(i),y=d.slice(0,4),m=d.slice(5,7);((Y[y]||(Y[y]={}))[m]||(Y[y][m]=[])).push(i)});
+ const y=cd.slice(0,4),m=cd.slice(5,7);((Y[y]||(Y[y]={}))[m]||(Y[y][m]=[]));
+ return Y}
 
 function render(){
  if(!code)return;
  const a=document.activeElement,fid=a&&a.id,fpos=a&&a.selectionStart;
- const keep={};document.querySelectorAll('.add input').forEach(i=>keep[i.id]=i.value);
- const k=S.tab,ppl=S.people,n=ppl.length,lab=k==='shared'?'Covered cost':'Total',L={},t={};
- ppl.forEach(p=>{L[p.id]=S.items.filter(i=>i.tab===k&&i.who===p.id).sort((x,y)=>x.ts-y.ts);t[p.id]=sum(L[p.id])});
- document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===k));
+ const keep={};document.querySelectorAll('.add input,.add2 input,.add2 select').forEach(i=>keep[i.id]=i.value);
+ const k=S.tab,ppl=S.people,n=ppl.length,cd=today(),cy=cd.slice(0,4),cm=cd.slice(5,7);
+ const {sh,ow,net}=calc(),tr=settle(net);
  const nm=id=>(ppl.find(p=>p.id===id)||{name:'?'}).name;
- const box=(p,i)=>`<div class="p" style="background:${PAL[i][0]};color:${PAL[i][1]}"><b>${esc(p.name)}</b><small>${lab}</small><span>${f(t[p.id])}</span></div>`;
- const tr=k==='shared'?settle(t,ppl,S.even):[];
- $('halfopt').hidden=!(k==='shared'&&n===2);$('even').checked=S.even;
+ document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===k));
+ $('note').textContent=k==='own'?'Items one person paid for another. The person it’s for owes the full price.':'Items split between everyone.';
+ $('halfopt').hidden=n!==2;$('even').checked=S.even;
+ const box=p=>{const c=colorOf(p);return `<div class="p" style="background:${c};color:${inkOf(c)}"><b>${esc(p.name)}</b><small>Total paid</small><span>${f(sh[p.id]+ow[p.id])}</span><small>Shared ${f(sh[p.id])} · Not shared ${f(ow[p.id])}</small></div>`};
  let html,st='';
  if(n===2){
   let mid;
-  if(k!=='shared')mid='<div class="who">Not part of the balance</div>';
-  else if(!tr.length)mid='<div class="who">All even</div>';
+  if(!tr.length)mid='<div class="who">All even</div>';
   else{const x=tr[0];mid=`<div class="arrow">${x.to===ppl[1].id?'▶▶▶':'◀◀◀'}</div><div class="owed">${f(x.amt)}</div><div class="who">${esc(nm(x.from))} owes ${esc(nm(x.to))}</div>`}
-  html=box(ppl[0],0)+`<div class="mid">${mid}</div>`+box(ppl[1],1);$('sum').className='sum';
+  html=box(ppl[0])+`<div class="mid">${mid}</div>`+box(ppl[1]);$('sum').className='sum';
  }else{
   html=ppl.map(box).join('');$('sum').className='sum multi';
-  if(k==='shared')st='<div class="settle"><b>Settle up</b>'+(tr.length?'<ul>'+tr.map(x=>`<li><span>${esc(nm(x.from))} pays ${esc(nm(x.to))}</span><span class="amt">${f(x.amt)}</span></li>`).join('')+'</ul>':'<div class="who">All even</div>')+'<small>Shared items are split evenly between everyone.</small></div>'}
+  st='<div class="settle"><b>Settle up</b>'+(tr.length?'<ul>'+tr.map(x=>`<li><span>${esc(nm(x.from))} pays ${esc(nm(x.to))}</span><span class="amt">${f(x.amt)}</span></li>`).join('')+'</ul>':'<div class="who">All even</div>')+'<small>Shared items are split evenly. Not shared items are owed in full by the person they’re for.</small></div>'}
  $('sum').innerHTML=html;$('settle').innerHTML=st;
- $('cols').innerHTML=ppl.map((p,i)=>{
-  const rows=[...L[p.id]].reverse().map(x=>`<li><span>${esc(x.name)}</span><span class="amt">${f(x.cost)}</span><button data-del="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">✕</button></li>`).join('')||'<li class="empty">No items yet</li>';
-  return `<div class="col"><h2 class="hd" style="background:${PAL[i][0]};color:${PAL[i][1]}"><input class="nm" data-nm="${p.id}" value="${esc(p.name)}" maxlength="20" aria-label="Name"></h2><div class="add"><input class="n" id="n${p.id}" placeholder="Item"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><ul>${rows}</ul></div>`}).join('');
- const last=ppl[n-1],canRm=n>2&&!S.items.some(x=>x.who===last.id);
+ const item=x=>`<li><div class="it"><span>${esc(x.name)}</span><small>${dlabel(dateOf(x))}${x.for&&nm(x.for)!=='?'?' · for '+esc(nm(x.for)):''}</small></div><span class="amt">${f(x.cost)}</span><button data-del="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">✕</button></li>`;
+ $('cols').innerHTML=ppl.map(p=>{
+  const c=colorOf(p),Y=groups(S.items.filter(i=>i.who===p.id&&i.tab===k));
+  const body=Object.keys(Y).sort().reverse().map(y=>{
+   const ms=Y[y],ysum=sum(Object.values(ms).flat()),yk=k+'|'+y;
+   const mh=Object.keys(ms).sort().reverse().map(m=>{
+    const arr=ms[m].sort((x,z)=>dateOf(z).localeCompare(dateOf(x))||z.ts-x.ts),mk=k+'|'+y+'-'+m;
+    return `<details data-k="${mk}" ${isOpen(mk,y===cy&&m===cm)?'open':''}><summary>${mname(m)}<span class="sub">${arr.length} · ${f(sum(arr))}</span></summary><ul>${arr.map(item).join('')||'<li class="empty">No items yet</li>'}</ul></details>`}).join('');
+   return `<details data-k="${yk}" ${isOpen(yk,y===cy)?'open':''}><summary>${y}<span class="sub">${f(ysum)}</span></summary>${mh}</details>`}).join('');
+  const opts=ppl.filter(q=>q.id!==p.id).map(q=>`<option value="${q.id}">For ${esc(q.name)}</option>`).join('')+'<option value="">For myself (nobody owes)</option>';
+  const sw=pick===p.id?'<div class="sw">'+COLS.map(([cn,hx])=>`<button data-col="${hx}" data-pid="${p.id}" title="${cn}" aria-label="${cn}" style="background:${hx}"></button>`).join('')+'</div>':'';
+  return `<div class="col"><h2 class="hd" style="background:${c};color:${inkOf(c)}"><input class="nm" data-nm="${p.id}" value="${esc(p.name)}" maxlength="20" aria-label="Name"><button class="pal" data-pal="${p.id}" aria-label="Change color">🎨</button></h2>${sw}<div class="add"><input class="n" id="n${p.id}" placeholder="Item"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><div class="add2"><input type="date" id="d${p.id}" value="${cd}" aria-label="Date">${k==='own'?`<select id="f${p.id}" aria-label="Who is it for">${opts}</select>`:''}</div>${body}</div>`}).join('');
+ const last=ppl[n-1],canRm=n>2&&!S.items.some(x=>x.who===last.id||x.for===last.id);
  $('addp').innerHTML=(n<5?`<button data-addp>+ Add person (${n}/5)</button>`:'<span>Maximum of 5 people reached.</span>')+(canRm?` <button class="lnk" data-rmp>Remove ${esc(last.name)}</button>`:'');
- for(const id in keep){const e=$(id);if(e)e.value=keep[id]}
+ for(const id in keep){const e=$(id);if(e&&keep[id]!=='')e.value=keep[id]}
  if(fid&&$(fid)){$(fid).focus();try{$(fid).setSelectionRange(fpos,fpos)}catch(e){}}
  $('undo').hidden=!gone;
 }
@@ -151,8 +190,9 @@ function render(){
 function add(p){
  const n=$('n'+p).value.trim(),c=parseFloat($('c'+p).value);
  if(!n||!isFinite(c)||c<=0){$(n?'c'+p:'n'+p).focus();return}
+ const d=$('d'+p).value||today(),fr=S.tab==='own'&&$('f'+p)?$('f'+p).value:'';
  $('n'+p).value='';$('c'+p).value='';gone=null;$('msg').hidden=true;
- putItem({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),tab:S.tab,who:p,name:n,cost:c,ts:Date.now()});
+ putItem({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),tab:S.tab,who:p,name:n,cost:c,ts:Date.now(),date:d,for:fr});
  $('n'+p).focus();
 }
 
@@ -184,10 +224,12 @@ document.addEventListener('click',e=>{
  else if(d.add)return add(d.add);
  else if(d.del){const it=S.items.find(x=>x.id===d.del);if(!it)return;gone=it;delItem(it.id)}
  else if(d.undo!==undefined&&gone){const it=gone;gone=null;putItem(it)}
+ else if(d.pal){pick=pick===d.pal?null:d.pal}
+ else if(d.col){S.people=S.people.map(p=>p.id===d.pid?{...p,color:d.col}:p);pick=null;saveCfg()}
  else if(d.addp!==undefined){
   const id=['p1','p2','p3','p4','p5'].find(x=>!S.people.some(p=>p.id===x));
   if(!id||S.people.length>=5)return;
-  S.people=[...S.people,{id,name:'Person '+id.slice(1)}];saveCfg()}
+  S.people=[...S.people,{id,name:'Person '+id.slice(1),color:DCOL[+id.slice(1)-1]}];saveCfg()}
  else if(d.rmp!==undefined){S.people=S.people.slice(0,-1);saveCfg()}
  else return;
  render();
@@ -197,6 +239,7 @@ document.addEventListener('change',e=>{
  if(t.dataset.nm){const p=S.people.find(x=>x.id===t.dataset.nm);if(p){p.name=t.value.trim()||p.name;saveCfg();render()}}
  if(t.id==='even'){S.even=t.checked;saveCfg();render()}
 });
+document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)UI[k]=e.target.open},true);
 document.addEventListener('keydown',e=>{
  if(e.key!=='Enter')return;
  if(e.target.id==='code')join();
