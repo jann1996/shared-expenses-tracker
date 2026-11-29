@@ -107,7 +107,6 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
  <p id="msg" class="undo err" hidden></p>
  <div id="undo" class="undo" hidden><span>Item removed</span><button class="lnk" data-undo>Undo</button></div>
  <section id="sum" class="sum"></section>
- <label id="halfopt" class="opt"><input type="checkbox" id="even"> I type full prices for shared items (counts half as covered cost)</label>
  <div id="cols" class="cols"></div>
  <p class="foot"><button class="lnk" id="exp">⬇ Download Excel copy</button></p>
 </div>
@@ -131,7 +130,7 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
   <p><b>Group code.</b> Everyone who types the same code sees the same list. The data is stored online and updates live. Keep the code private. “Change code” at the bottom switches this device to another code.</p>
   <p><b>Two tabs.</b> <i>Shared</i> is for items you split. <i>Full item prices</i> is for items one person paid in full for the other, so the other person owes the whole price.</p>
   <p><b>Adding items.</b> Add each item under the person who paid. Type the item and the cost, check the date (it starts as today), then tap Add.</p>
-  <p><b>Covered cost.</b> This is what each person has covered: their shared items plus their full-price items. If the box “I type full prices” is ticked, shared items count as half, because the other person only owes half.</p>
+  <p><b>Covered cost.</b> This is what each person has covered: their shared items plus their full-price items. Shared items always count as half, because the other person only owes half, so type the full price.</p>
   <p><b>Arrow and amount.</b> The arrow points to the person who covered more. The amount in the middle is what the other person owes.</p>
   <p><b>Lists.</b> Items are grouped by year and month. Tap a year or month to open or close it. Tap ✕ on an item to delete it, and use Undo right after if it was a mistake.</p>
   <p><b>History (🕘).</b> A log of items that were added or deleted. Choose your name next to “I’m” at the bottom of the page, so it shows who did what.</p>
@@ -196,7 +195,6 @@ function render(){
  const {sh,ow,cv,diff}=calc();
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===k));
  $('note').textContent=k==='own'?'Items one person paid in full for the other. The other person owes the full price.':'Items you split between you.';
- $('even').checked=S.even;
  const box=p=>{const c=colorOf(p);return `<div class="p" style="background:${c};color:${inkOf(c)}"><b>${esc(p.name)}</b><small>Covered cost</small><span>${f(cv[p.id])}</span><small>Shared ${f(sh[p.id])} · Full price ${f(ow[p.id])}</small></div>`};
  let mid;
  if(Math.abs(diff)<.005)mid='<div class="who">All even</div>';
@@ -351,7 +349,7 @@ function connect(c){
  unsubs.push(onSnapshot(collection(db,b+'/history'),s=>{S.hist=s.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>y.ts-x.ts);renderHist()},()=>{}));
  unsubs.push(onSnapshot(doc(db,b+'/meta/config'),s=>{
   const d=s.exists()?s.data():null;
-  S.people=d&&d.people&&d.people.length>=2?d.people.slice(0,2):DEF();S.even=d&&typeof d.even==='boolean'?d.even:true;render()},fail));
+  S.people=d&&d.people&&d.people.length>=2?d.people.slice(0,2):DEF();S.even=true;render()},fail));
  render();
 }
 function join(){
@@ -388,7 +386,6 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset.nm){const p=S.people.find(x=>x.id===t.dataset.nm);if(p){p.name=t.value.trim()||p.name;saveCfg();render()}}
- if(t.id==='even'){S.even=t.checked;saveCfg();render()}
  if(t.id==='me'){me=t.value;try{localStorage.setItem('grocMe',me)}catch(x){}}
 });
 document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)UI[k]=e.target.open},true);
