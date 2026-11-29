@@ -57,7 +57,8 @@ summary{cursor:pointer;padding:9px 10px;font-weight:700;display:flex;justify-con
 details details summary{font-weight:500;padding-left:22px}
 .sub{color:var(--mut);font-weight:400;font-size:.85rem}
 ul{list-style:none;margin:0;padding:0}
-li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px 8px 22px;border-top:1px solid var(--line)}
+li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px 8px 14px;border-top:1px solid var(--line)}
+li:not(.empty)::before{content:"•";color:var(--c,var(--mut));font-size:1.6rem;line-height:1;align-self:flex-start}
 .it{flex:1;min-width:0}
 .it span{display:block;overflow-wrap:anywhere}
 .it small{color:var(--mut)}
@@ -66,11 +67,19 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
 .empty{color:var(--mut);justify-content:center}
 .addp{text-align:center;margin-top:14px;color:var(--mut)}
 .foot{text-align:center;color:var(--mut);font-size:.8rem;margin-top:14px}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.top h1{grid-column:2}
+.hb{grid-column:3;justify-self:end;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:.9rem}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.mbox{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:100%;max-width:560px;max-height:85vh;overflow-y:auto;padding:12px}
+.mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:1.2rem}
+.mbox select{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px;font:inherit}
+.h.added b{color:#2e9e5b}.h.deleted b{color:#e5322d}.h.restored b{color:#4a86e8}
 </style>
 </head>
 <body>
 <main>
-<h1>Shared Groceries</h1>
+<div class="top"><h1>Shared Groceries</h1><button id="hbtn" class="hb" hidden>🕘 History</button></div>
 <section id="gate" class="gate" hidden>
  <b>Enter your group code</b>
  <p>Everyone sharing this list types the same code. Keep it private.</p>
@@ -89,6 +98,14 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
  <div id="cols" class="cols"></div>
  <div id="addp" class="addp"></div>
  <p class="foot"><button class="lnk" id="exp">⬇ Download Excel copy</button></p>
+</div>
+<div id="hist" class="modal" hidden>
+ <div class="mbox" role="dialog" aria-label="History">
+  <div class="mh"><b>History</b><button id="hx" class="lnk">✕ Close</button></div>
+  <label class="opt">On this device, I am: <select id="me"></select></label>
+  <ul id="hlist"></ul>
+  <p class="foot"><button id="hclear" class="lnk">Clear all history</button></p>
+ </div>
 </div>
 <p class="foot"><span id="sync"></span> <button id="chg" class="lnk" hidden>Change code</button></p>
 </main>
@@ -113,8 +130,8 @@ const dlabel=s=>new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10)).toLocaleD
 const sum=a=>a.reduce((t,i)=>t+i.cost,0);
 const f=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={tab:'shared',people:DEF(),even:false,items:[]},code=null,gone=null,pick=null,unsubs=[],UI={};
-try{code=localStorage.getItem('grocCode')}catch(e){}
+let S={tab:'shared',people:DEF(),even:false,items:[],hist:[]},code=null,gone=null,pick=null,unsubs=[],UI={},me='';
+try{code=localStorage.getItem('grocCode');me=localStorage.getItem('grocMe')||''}catch(e){}
 const isOpen=(k,d)=>k in UI?UI[k]:d;
 
 const base=()=>'households/'+code;
@@ -123,8 +140,9 @@ const fail=e=>{
  const m=$('msg');m.textContent=e&&e.code==='permission-denied'?'Access denied. Check the Firestore rules.':'Couldn’t save. Check your connection.';m.hidden=false};
 const w=async fn=>{try{await fn()}catch(e){fail(e)}};
 const saveCfg=()=>w(()=>setDoc(doc(db,base()+'/meta/config'),{people:S.people,even:S.even}));
-const putItem=it=>w(()=>setDoc(doc(db,base()+'/items/'+it.id),{tab:it.tab,who:it.who,name:it.name,cost:it.cost,ts:it.ts,date:it.date||'',for:it.for||''}));
-const delItem=id=>w(()=>deleteDoc(doc(db,base()+'/items/'+id)));
+const logH=(act,it)=>setDoc(doc(db,base()+'/history/'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)),{ts:Date.now(),act,name:it.name,cost:it.cost,tab:it.tab,who:it.who,for:it.for||'',date:it.date||'',by:me});
+const putItem=(it,act='added')=>w(async()=>{await setDoc(doc(db,base()+'/items/'+it.id),{tab:it.tab,who:it.who,name:it.name,cost:it.cost,ts:it.ts,date:it.date||'',for:it.for||''});await logH(act,it)});
+const delItem=it=>w(async()=>{await deleteDoc(doc(db,base()+'/items/'+it.id));await logH('deleted',it)});
 
 function calc(){
  const ppl=S.people,n=ppl.length,sh={},ow={},net={};let T=0;
@@ -181,12 +199,13 @@ function render(){
    return `<details data-k="${yk}" ${isOpen(yk,y===cy)?'open':''}><summary>${y}<span class="sub">${f(ysum)}</span></summary>${mh}</details>`}).join('');
   const opts=ppl.filter(q=>q.id!==p.id).map(q=>`<option value="${q.id}">For ${esc(q.name)}</option>`).join('')+'<option value="">For myself (nobody owes)</option>';
   const sw=pick===p.id?'<div class="sw">'+COLS.map(([cn,hx])=>`<button data-col="${hx}" data-pid="${p.id}" title="${cn}" aria-label="${cn}" style="background:${hx}"></button>`).join('')+'</div>':'';
-  return `<div class="col"><h2 class="hd" style="background:${c};color:${inkOf(c)}"><input class="nm" data-nm="${p.id}" value="${esc(p.name)}" maxlength="20" aria-label="Name"><button class="pal" data-pal="${p.id}" aria-label="Change color">🎨</button></h2>${sw}<div class="add"><input class="n" id="n${p.id}" placeholder="Item"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><div class="add2"><input type="date" id="d${p.id}" value="${cd}" aria-label="Date">${k==='own'?`<select id="f${p.id}" aria-label="Who is it for">${opts}</select>`:''}</div>${body}</div>`}).join('');
+  return `<div class="col" style="--c:${c}"><h2 class="hd" style="background:${c};color:${inkOf(c)}"><input class="nm" data-nm="${p.id}" value="${esc(p.name)}" maxlength="20" aria-label="Name"><button class="pal" data-pal="${p.id}" aria-label="Change color">🎨</button></h2>${sw}<div class="add"><input class="n" id="n${p.id}" placeholder="Item"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><div class="add2"><input type="date" id="d${p.id}" value="${cd}" aria-label="Date">${k==='own'?`<select id="f${p.id}" aria-label="Who is it for">${opts}</select>`:''}</div>${body}</div>`}).join('');
  const last=ppl[n-1],canRm=n>2&&!S.items.some(x=>x.who===last.id||x.for===last.id);
  $('addp').innerHTML=(n<5?`<button data-addp>+ Add person (${n}/5)</button>`:'<span>Maximum of 5 people reached.</span>')+(canRm?` <button class="lnk" data-rmp>Remove ${esc(last.name)}</button>`:'');
  for(const id in keep){const e=$(id);if(e&&keep[id]!=='')e.value=keep[id]}
  if(fid&&$(fid)){$(fid).focus();try{$(fid).setSelectionRange(fpos,fpos)}catch(e){}}
  $('undo').hidden=!gone;
+ if(!$('hist').hidden)renderHist();
 }
 
 function add(p){
@@ -198,6 +217,13 @@ function add(p){
  $('n'+p).focus();
 }
 
+const HL={added:'Added',deleted:'Deleted',restored:'Restored'};
+function renderHist(){
+ const ppl=S.people,nm=id=>(ppl.find(p=>p.id===id)||{name:'someone'}).name;
+ $('me').innerHTML='<option value="">Not set</option>'+ppl.map(p=>`<option value="${p.id}" ${p.id===me?'selected':''}>${esc(p.name)}</option>`).join('');
+ $('hlist').innerHTML=S.hist.length?S.hist.map(h=>`<li class="h ${esc(h.act)}"><div class="it"><span><b>${HL[h.act]||esc(h.act)}:</b> ${esc(h.name)} · ${f(h.cost)}</span><small>${esc(nm(h.who))}’s list (${h.tab==='shared'?'Shared':'Not shared'}${h.for?', for '+esc(nm(h.for)):''}) · ${new Date(h.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · by ${h.by?esc(nm(h.by)):'someone'}</small></div><button data-hdel="${esc(h.id)}" aria-label="Remove this history entry">✕</button></li>`).join(''):'<li class="empty">No history yet</li>';
+ $('hclear').hidden=!S.hist.length;
+}
 function exportXlsx(){
  if(!window.XLSX){const m=$('msg');m.textContent='Couldn’t load the Excel tool. Check your internet and try again.';m.hidden=false;return}
  const ppl=S.people,nm=id=>(ppl.find(p=>p.id===id)||{name:'?'}).name;
@@ -214,10 +240,11 @@ function exportXlsx(){
 }
 function connect(c){
  unsubs.forEach(u=>u());unsubs=[];
- $('gate').hidden=true;$('app').hidden=false;$('chg').hidden=false;$('sync').textContent='Connecting…';
+ $('gate').hidden=true;$('app').hidden=false;$('chg').hidden=false;$('hbtn').hidden=false;$('sync').textContent='Connecting…';
  const b='households/'+c;
  unsubs.push(onSnapshot(collection(db,b+'/items'),s=>{
   S.items=s.docs.map(d=>({id:d.id,...d.data()}));$('sync').textContent='Synced';render()},fail));
+ unsubs.push(onSnapshot(collection(db,b+'/history'),s=>{S.hist=s.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>y.ts-x.ts);renderHist()},()=>{}));
  unsubs.push(onSnapshot(doc(db,b+'/meta/config'),s=>{
   const d=s.exists()?s.data():null;
   S.people=d&&d.people&&d.people.length?d.people:DEF();S.even=!!(d&&d.even);render()},fail));
@@ -234,13 +261,17 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(b.id==='go')return join();
  if(b.id==='exp')return exportXlsx();
+ if(b.id==='hbtn'){$('hist').hidden=false;renderHist();return}
+ if(b.id==='hx'){$('hist').hidden=true;return}
+ if(d.hdel){w(()=>deleteDoc(doc(db,base()+'/history/'+d.hdel)));return}
+ if(b.id==='hclear'){if(!confirm('Clear the whole history? This can’t be undone.'))return;S.hist.forEach(h=>w(()=>deleteDoc(doc(db,base()+'/history/'+h.id))));return}
  if(b.id==='chg'){
   unsubs.forEach(u=>u());unsubs=[];code=null;S.items=[];try{localStorage.removeItem('grocCode')}catch(x){}
-  $('gate').hidden=false;$('app').hidden=true;b.hidden=true;$('sync').textContent='';return}
+  $('gate').hidden=false;$('app').hidden=true;b.hidden=true;$('hbtn').hidden=true;$('hist').hidden=true;S.hist=[];$('sync').textContent='';return}
  if(d.t){S.tab=d.t;gone=null}
  else if(d.add)return add(d.add);
- else if(d.del){const it=S.items.find(x=>x.id===d.del);if(!it)return;gone=it;delItem(it.id)}
- else if(d.undo!==undefined&&gone){const it=gone;gone=null;putItem(it)}
+ else if(d.del){const it=S.items.find(x=>x.id===d.del);if(!it)return;gone=it;delItem(it)}
+ else if(d.undo!==undefined&&gone){const it=gone;gone=null;putItem(it,'restored')}
  else if(d.pal){pick=pick===d.pal?null:d.pal}
  else if(d.col){S.people=S.people.map(p=>p.id===d.pid?{...p,color:d.col}:p);pick=null;saveCfg()}
  else if(d.addp!==undefined){
@@ -255,8 +286,10 @@ document.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset.nm){const p=S.people.find(x=>x.id===t.dataset.nm);if(p){p.name=t.value.trim()||p.name;saveCfg();render()}}
  if(t.id==='even'){S.even=t.checked;saveCfg();render()}
+ if(t.id==='me'){me=t.value;try{localStorage.setItem('grocMe',me)}catch(x){}}
 });
 document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)UI[k]=e.target.open},true);
+document.addEventListener('click',e=>{if(e.target.id==='hist')e.target.hidden=true});
 document.addEventListener('keydown',e=>{
  if(e.key!=='Enter')return;
  if(e.target.id==='code')join();
