@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <title>Shared Groceries</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f6fed">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Groceries">
 <style>
 :root{--bg:#f6f4ef;--card:#fff;--ink:#1d1d1f;--mut:#6b6b70;--line:#e3e0d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151517;--card:#202024;--ink:#f1f1f3;--mut:#9a9aa2;--line:#34343a}}
@@ -395,6 +402,7 @@ document.addEventListener('keydown',e=>{
  if(e.target.id==='code')join();
  else if(e.target.matches('.add input'))add(e.target.id.slice(1));
 });
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 if(code)connect(code);else $('gate').hidden=false;
 </script>
 </body>
