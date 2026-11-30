@@ -96,6 +96,12 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
 .sq{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
 .info p{margin:0 0 10px}
 .foot select{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:2px 4px;font:inherit}
+.ed{margin-top:6px;border:1px solid currentColor;background:transparent;color:inherit;border-radius:999px;padding:2px 8px;font-size:.72rem;opacity:.9}
+.fm label{display:block;margin-bottom:8px;font-size:.85rem;color:var(--mut)}
+.fm input,.fm select{display:block;width:100%;margin-top:3px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px;font:inherit}
+.btn{border:0;border-radius:8px;background:var(--ink);color:var(--bg);padding:9px 16px}
+.h.edited b{color:#d98a00}.h.startdebt b{color:#8e5bd6}
+#quick ul{margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -109,7 +115,7 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
  <p id="gerr" class="err"></p>
 </section>
 <div id="app" hidden>
- <nav class="tabs"><button data-t="shared">Shared</button><button data-t="own">Full item prices</button></nav>
+ <nav class="tabs"><button data-t="shared">Shared</button><button data-t="own">Full item prices</button><button id="qbtn">🔁 Quick add</button></nav>
  <p id="note" class="opt"></p>
  <p id="msg" class="undo err" hidden></p>
  <div id="undo" class="undo" hidden><span>Item removed</span><button class="lnk" data-undo>Undo</button></div>
@@ -142,8 +148,49 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
   <p><b>Lists.</b> Items are grouped by year and month. Tap a year or month to open or close it. Tap ✕ on an item to delete it, and use Undo right after if it was a mistake.</p>
   <p><b>History (🕘).</b> A log of items that were added or deleted. Choose your name next to “I’m” at the bottom of the page, so it shows who did what.</p>
   <p><b>Graph (📊).</b> Shows how the balance changes over time, and how much each person covered per month.</p>
+  <p><b>Starting debt.</b> Tap ✏️ Starting debt in a person’s box to add a debt that already existed before you started using the app. It is counted in full for that person.</p>
+  <p><b>Edit.</b> Tap ✎ on an item to change its name, cost, or date.</p>
+  <p><b>Quick add (🔁).</b> Save regular bills like rent or internet once, then add them with one tap.</p>
+  <p><b>No signal.</b> The app keeps a copy of your data on the phone, so you can open it and add items offline. Everything syncs when you are back online.</p>
   <p><b>Excel.</b> The button at the bottom downloads a copy that looks like your spreadsheet.</p>
   <p><b>Names and colors.</b> Tap a name to rename it. Tap 🎨 to pick a color.</p>
+ </div>
+</div>
+<div id="editm" class="modal" hidden>
+ <div class="mbox" role="dialog" aria-label="Edit item" style="max-width:420px">
+  <div class="mh"><b>Edit item</b><button class="lnk" data-close>✕ Close</button></div>
+  <div class="fm">
+   <label>Item<input id="en"></label>
+   <label>Cost<input id="ec" type="number" inputmode="decimal" step="any"></label>
+   <label>Date<input id="ed" type="date"></label>
+  </div>
+  <p><button id="esave" class="btn">Save changes</button></p>
+ </div>
+</div>
+<div id="initm" class="modal" hidden>
+ <div class="mbox" role="dialog" aria-label="Starting debt" style="max-width:420px">
+  <div class="mh"><b>Starting debt</b><button class="lnk" data-close>✕ Close</button></div>
+  <p id="ih" class="opt"></p>
+  <div class="fm"><label>Amount<input id="iv" type="number" inputmode="decimal" step="any" min="0" placeholder="0.00"></label></div>
+  <p><button id="isave" class="btn">Save</button></p>
+ </div>
+</div>
+<div id="quick" class="modal" hidden>
+ <div class="mbox" role="dialog" aria-label="Quick add bills">
+  <div class="mh"><b>Quick add bills</b><button class="lnk" data-close>✕ Close</button></div>
+  <p class="opt">Save your regular bills, then add them with one tap.</p>
+  <div class="fm"><label>Date for new entries<input type="date" id="qd"></label></div>
+  <ul id="qlist"></ul>
+  <p class="foot"><button id="qall" class="lnk">Add all</button></p>
+  <p id="qmsg" class="opt"></p>
+  <b>New bill</b>
+  <div class="fm">
+   <label>Name<input id="qn" placeholder="For example: Internet"></label>
+   <label>Amount (full price)<input id="qc" type="number" inputmode="decimal" step="any"></label>
+   <label>Paid by<select id="qw"></select></label>
+   <label>Type<select id="qt"><option value="shared">Shared</option><option value="own">Full item price (paid for the other)</option></select></label>
+  </div>
+  <p><button id="qsave" class="btn">Save bill</button></p>
  </div>
 </div>
 <p class="foot"><span id="sync"></span> <button id="chg" class="lnk" hidden>Change code</button> <span id="meb" hidden>· <label>I’m <select id="me" aria-label="Current user on this device"></select></label></span></p>
@@ -151,9 +198,10 @@ li button{border:0;background:none;color:var(--mut);font-size:1rem;padding:2px 6
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getFirestore,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyCHuGqi1z_zJmGw9M5kowrWMJRuwhrYVmg",authDomain:"shared-groceries-8376f.firebaseapp.com",projectId:"shared-groceries-8376f",appId:"1:61087621155:web:a144cdffe6aee7ea0a9196"};
-const db=getFirestore(initializeApp(cfg));
+const app=initializeApp(cfg);
+let db;try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){db=getFirestore(app)}
 const $=id=>document.getElementById(id);
 const COLS=[['Blue','#2f6fed'],['Red','#e53935'],['Yellow','#fdd835'],['Green','#2e9e5b'],['Orange','#fb8c00'],['Purple','#8e5bd6'],['Pink','#ec407a'],['Teal','#00acc1'],['Brown','#8d6e63'],['Gray','#757575']];
 const DCOL=['#2f6fed','#fb8c00','#2e9e5b','#8e5bd6','#e53935'];
@@ -169,7 +217,7 @@ const dlabel=s=>new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10)).toLocaleD
 const sum=a=>a.reduce((t,i)=>t+i.cost,0);
 const f=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={tab:'shared',people:DEF(),even:true,items:[],hist:[]},code=null,gone=null,pick=null,unsubs=[],UI={},me='',gv='bal';
+let S={tab:'shared',people:DEF(),even:true,items:[],hist:[],bills:[]},code=null,gone=null,pick=null,unsubs=[],UI={},me='',gv='bal',editId=null,initFor=null;
 try{code=localStorage.getItem('grocCode');me=localStorage.getItem('grocMe')||''}catch(e){}
 const isOpen=(k,d)=>k in UI?UI[k]:d;
 
@@ -178,16 +226,16 @@ const fail=e=>{
  $('sync').textContent='Can’t connect. Check the code and your internet.';
  const m=$('msg');m.textContent=e&&e.code==='permission-denied'?'Access denied. Check the Firestore rules.':'Couldn’t save. Check your connection.';m.hidden=false};
 const w=async fn=>{try{await fn()}catch(e){fail(e)}};
-const saveCfg=()=>w(()=>setDoc(doc(db,base()+'/meta/config'),{people:S.people,even:S.even}));
-const logH=(act,it)=>setDoc(doc(db,base()+'/history/'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)),{ts:Date.now(),act,name:it.name,cost:it.cost,tab:it.tab,who:it.who,for:it.for||'',date:it.date||'',by:me});
-const putItem=(it,act='added')=>w(async()=>{await setDoc(doc(db,base()+'/items/'+it.id),{tab:it.tab,who:it.who,name:it.name,cost:it.cost,ts:it.ts,date:it.date||'',for:it.for||''});await logH(act,it)});
-const delItem=it=>w(async()=>{await deleteDoc(doc(db,base()+'/items/'+it.id));await logH('deleted',it)});
+const saveCfg=()=>w(()=>setDoc(doc(db,base()+'/meta/config'),{people:S.people,even:S.even,bills:S.bills}));
+const logH=(act,it,was='')=>setDoc(doc(db,base()+'/history/'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)),{ts:Date.now(),act,name:it.name,cost:it.cost,tab:it.tab,who:it.who,for:'',date:it.date||'',was,by:me});
+const putItem=(it,act='added',was='')=>w(async()=>{await Promise.all([setDoc(doc(db,base()+'/items/'+it.id),{tab:it.tab,who:it.who,name:it.name,cost:it.cost,ts:it.ts,date:it.date||'',for:''}),logH(act,it,was)])});
+const delItem=it=>w(async()=>{await Promise.all([deleteDoc(doc(db,base()+'/items/'+it.id)),logH('deleted',it)])});
 
 function calc(){
  const [A,B]=S.people,sh={[A.id]:0,[B.id]:0},ow={[A.id]:0,[B.id]:0};
  S.items.forEach(i=>{if(!(i.who in sh))return;if(i.tab==='shared')sh[i.who]+=S.even?i.cost/2:i.cost;else ow[i.who]+=i.cost});
- const cv={[A.id]:sh[A.id]+ow[A.id],[B.id]:sh[B.id]+ow[B.id]};
- return{sh,ow,cv,diff:cv[B.id]-cv[A.id]}}
+ const iA=+A.init||0,iB=+B.init||0,cv={[A.id]:sh[A.id]+ow[A.id]+iA,[B.id]:sh[B.id]+ow[B.id]+iB};
+ return{sh,ow,cv,ini:{[A.id]:iA,[B.id]:iB},diff:cv[B.id]-cv[A.id]}}
 function groups(list){
  const Y={},cd=today();
  list.forEach(i=>{const d=dateOf(i),y=d.slice(0,4),m=d.slice(5,7);((Y[y]||(Y[y]={}))[m]||(Y[y][m]=[])).push(i)});
@@ -199,15 +247,15 @@ function render(){
  const a=document.activeElement,fid=a&&a.id,fpos=a&&a.selectionStart;
  const keep={};document.querySelectorAll('.add input,.add2 input').forEach(i=>keep[i.id]=i.value);
  const k=S.tab,ppl=S.people,[A,B]=ppl,cd=today(),cy=cd.slice(0,4),cm=cd.slice(5,7);
- const {sh,ow,cv,diff}=calc();
+ const {sh,ow,cv,ini,diff}=calc();
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===k));
  $('note').textContent=k==='own'?'Items one person paid in full for the other. The other person owes the full price.':'Items you split between you.';
- const box=p=>{const c=colorOf(p);return `<div class="p" style="background:${c};color:${inkOf(c)}"><b>${esc(p.name)}</b><small>Covered cost</small><span>${f(cv[p.id])}</span><small>Shared ${f(sh[p.id])} · Full price ${f(ow[p.id])}</small></div>`};
+ const box=p=>{const c=colorOf(p);return `<div class="p" style="background:${c};color:${inkOf(c)}"><b>${esc(p.name)}</b><small>Covered cost</small><span>${f(cv[p.id])}</span><small>Shared ${f(sh[p.id])} · Full price ${f(ow[p.id])}${ini[p.id]?' · Starting '+f(ini[p.id]):''}</small><button class="ed" data-init="${p.id}">✏️ Starting debt</button></div>`};
  let mid;
  if(Math.abs(diff)<.005)mid='<div class="who">All even</div>';
  else{const hi=diff>0?B:A,lo=diff>0?A:B;mid=`<div class="arrow">${hi===B?'▶▶▶':'◀◀◀'}</div><div class="owed">${f(Math.abs(diff))}</div><div class="who">${esc(lo.name)} owes ${esc(hi.name)}</div>`}
  $('sum').innerHTML=box(A)+`<div class="mid">${mid}</div>`+box(B);
- const item=x=>`<li><div class="it"><span>${esc(x.name)}</span><small>${dlabel(dateOf(x))}</small></div><span class="amt">${f(x.cost)}</span><button data-del="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">✕</button></li>`;
+ const item=x=>`<li><div class="it"><span>${esc(x.name)}</span><small>${dlabel(dateOf(x))}</small></div><span class="amt">${f(x.cost)}</span><button data-edit="${esc(x.id)}" aria-label="Edit ${esc(x.name)}">✎</button><button data-del="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">✕</button></li>`;
  $('cols').innerHTML=ppl.map(p=>{
   const c=colorOf(p),Y=groups(S.items.filter(i=>i.who===p.id&&i.tab===k));
   const body=Object.keys(Y).sort().reverse().map(y=>{
@@ -223,11 +271,12 @@ function render(){
  $('undo').hidden=!gone;
  if(!$('hist').hidden)renderHist();
  if(!$('graph').hidden)renderGraph();
+ if(!$('quick').hidden)renderQuick();
  renderMe();
 }
 
 function add(p){
- const n=$('n'+p).value.trim(),c=parseFloat($('c'+p).value);
+ const n=$('n'+p).value.trim(),c=Math.round(parseFloat($('c'+p).value)*100)/100;
  if(!n||!isFinite(c)||c<=0){$(n?'c'+p:'n'+p).focus();return}
  const d=$('d'+p).value||today(),fr='';
  $('n'+p).value='';$('c'+p).value='';gone=null;$('msg').hidden=true;
@@ -246,7 +295,7 @@ function renderGraph(){
  const W=600,H=270,L=52,R=14,T=18,Bm=34,iw=W-L-R,ih=H-T-Bm;
  let s='',note='';
  if(gv==='bal'){
-  let cum=0;const pts=[];
+  let cum=(+B.init||0)-(+A.init||0);const pts=[];
   its.forEach(i=>{cum+=i.who===B.id?cov(i):-cov(i);const d=dateOf(i);if(pts.length&&pts[pts.length-1].d===d)pts[pts.length-1].y=cum;else pts.push({d,y:cum})});
   const x0=dnum(pts[0].d),x1=dnum(pts[pts.length-1].d);
   let lo=Math.min(0,...pts.map(p=>p.y)),hi=Math.max(0,...pts.map(p=>p.y));
@@ -279,20 +328,29 @@ function renderMe(){
  const h='<option value="">not set</option>'+S.people.map(p=>`<option value="${p.id}" ${p.id===me?'selected':''}>${esc(p.name)}</option>`).join('');
  if($('me').innerHTML!==h)$('me').innerHTML=h;
 }
-const HL={added:'Added',deleted:'Deleted',restored:'Restored'};
+function renderQuick(){
+ const ppl=S.people,nm=id=>(ppl.find(p=>p.id===id)||{name:'?'}).name;
+ const opts=ppl.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+ if($('qw').innerHTML!==opts)$('qw').innerHTML=opts;
+ $('qlist').innerHTML=S.bills.length?S.bills.map(b=>`<li><div class="it"><span>${esc(b.name)}</span><small>${esc(nm(b.who))} · ${b.tab==='own'?'Full item price':'Shared'}</small></div><span class="amt">${f(b.cost)}</span><button class="lnk" data-qadd="${esc(b.id)}">＋ Add</button><button data-qdel="${esc(b.id)}" aria-label="Remove ${esc(b.name)}">✕</button></li>`).join(''):'<li class="empty">No saved bills yet</li>';
+ $('qall').hidden=!S.bills.length;
+}
+function addBill(b,d){putItem({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),tab:b.tab,who:b.who,name:b.name,cost:b.cost,ts:Date.now(),date:d})}
+const HL={added:'Added',deleted:'Deleted',restored:'Restored',edited:'Edited',startdebt:'Starting debt set'};
 function renderHist(){
  const ppl=S.people,nm=id=>(ppl.find(p=>p.id===id)||{name:'someone'}).name;
- $('hlist').innerHTML=S.hist.length?S.hist.map(h=>`<li class="h ${esc(h.act)}"><div class="it"><span><b>${HL[h.act]||esc(h.act)}:</b> ${esc(h.name)} · ${f(h.cost)}</span><small>${esc(nm(h.who))}’s list (${h.tab==='shared'?'Shared':'Full price'}) · ${new Date(h.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · by ${h.by?esc(nm(h.by)):'someone'}</small></div><button data-hdel="${esc(h.id)}" aria-label="Remove this history entry">✕</button></li>`).join(''):'<li class="empty">No history yet</li>';
+ $('hlist').innerHTML=S.hist.length?S.hist.map(h=>`<li class="h ${esc(h.act)}"><div class="it"><span><b>${HL[h.act]||esc(h.act)}:</b> ${esc(h.name)} · ${f(h.cost)}${h.was?' (was '+esc(h.was)+')':''}</span><small>${esc(nm(h.who))}’s list (${h.tab==='shared'?'Shared':'Full price'}) · ${new Date(h.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · by ${h.by?esc(nm(h.by)):'someone'}</small></div><button data-hdel="${esc(h.id)}" aria-label="Remove this history entry">✕</button></li>`).join(''):'<li class="empty">No history yet</li>';
  $('hclear').hidden=!S.hist.length;
 }
 const argb=c=>'FF'+c.slice(1).toUpperCase();
 const inkArgb=c=>inkOf(c)==='#fff'?'FFFFFFFF':'FF1D1D1F';
-function sheetFor(wb,name,items){
+function sheetFor(wb,name,items,withInit){
  const [A,B]=S.people,half=S.even,ws=wb.addWorksheet(name);
  const by=(x,y)=>dateOf(x).localeCompare(dateOf(y))||x.ts-y.ts;
  const get=(id,tab)=>items.filter(i=>i.who===id&&i.tab===tab).sort(by);
  const lA=get(A.id,'shared'),lB=get(B.id,'shared'),rA=get(A.id,'own'),rB=get(B.id,'own');
  const last=5+Math.max(lA.length,lB.length,rA.length,rB.length,1);
+ if(withInit){if(+A.init>0)rA.unshift({name:'Starting debt',cost:+A.init});if(+B.init>0)rB.unshift({name:'Starting debt',cost:+B.init})}
  const cov=x=>half?x.cost/2:x.cost,sm=l=>l.reduce((t,x)=>t+x.cost,0),sc=l=>l.reduce((t,x)=>t+cov(x),0);
  const tA=sc(lA)+sm(rA),tB=sc(lB)+sm(rB),money='#,##0.00';
  ws.columns=[34,12,16,12,34,3,34,12,3,12,34].map(width=>({width}));
@@ -332,7 +390,7 @@ async function exportXlsx(){
  if(!window.ExcelJS){m.textContent='Couldn’t load the Excel tool. Check your internet and try again.';m.hidden=false;return}
  try{
   const wb=new ExcelJS.Workbook();
-  sheetFor(wb,'All',S.items);
+  sheetFor(wb,'All',S.items,true);
   [...new Set(S.items.map(i=>dateOf(i).slice(0,7)))].sort().forEach(ym=>
    sheetFor(wb,mname(ym.slice(5))+' '+ym.slice(0,4),S.items.filter(i=>dateOf(i).startsWith(ym))));
   const lg=wb.addWorksheet('Log');
@@ -351,12 +409,13 @@ function connect(c){
  unsubs.forEach(u=>u());unsubs=[];
  $('gate').hidden=true;$('app').hidden=false;$('chg').hidden=false;$('hbtn').hidden=false;$('gbtn').hidden=false;$('meb').hidden=false;$('sync').textContent='Connecting…';
  const b='households/'+c;
- unsubs.push(onSnapshot(collection(db,b+'/items'),s=>{
-  S.items=s.docs.map(d=>({id:d.id,...d.data()}));$('sync').textContent='Synced';render()},fail));
+ unsubs.push(onSnapshot(collection(db,b+'/items'),{includeMetadataChanges:true},s=>{
+  S.items=s.docs.map(d=>({id:d.id,...d.data()}));
+  const m=s.metadata;$('sync').textContent=m.fromCache?(navigator.onLine?'Loading…':'Offline: showing saved data'):m.hasPendingWrites?'Saving…':'Synced';render()},fail));
  unsubs.push(onSnapshot(collection(db,b+'/history'),s=>{S.hist=s.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>y.ts-x.ts);renderHist()},()=>{}));
  unsubs.push(onSnapshot(doc(db,b+'/meta/config'),s=>{
   const d=s.exists()?s.data():null;
-  S.people=d&&d.people&&d.people.length>=2?d.people.slice(0,2):DEF();S.even=true;render()},fail));
+  S.people=d&&d.people&&d.people.length>=2?d.people.slice(0,2):DEF();S.bills=d&&Array.isArray(d.bills)?d.bills:[];S.even=true;render()},fail));
  render();
 }
 function join(){
@@ -376,11 +435,37 @@ document.addEventListener('click',e=>{
  if(b.id==='ibtn'){$('info').hidden=false;return}
  if(d.gv){gv=d.gv;renderGraph();return}
  if(d.close!==undefined){b.closest('.modal').hidden=true;return}
+ if(b.id==='qbtn'){$('qd').value=today();$('qmsg').textContent='';renderQuick();$('quick').hidden=false;return}
+ if(d.qadd){const bl=S.bills.find(x=>x.id===d.qadd);if(bl){const dt=$('qd').value||today();addBill(bl,dt);$('qmsg').textContent='Added '+bl.name+' ('+dlabel(dt)+').'}return}
+ if(b.id==='qall'){const dt=$('qd').value||today();S.bills.forEach(x=>addBill(x,dt));$('qmsg').textContent='Added all bills ('+dlabel(dt)+').';return}
+ if(d.qdel){S.bills=S.bills.filter(x=>x.id!==d.qdel);saveCfg();renderQuick();return}
+ if(b.id==='qsave'){
+  const n=$('qn').value.trim(),c=Math.round(parseFloat($('qc').value)*100)/100;
+  if(!n||!isFinite(c)||c<=0){$(n?'qc':'qn').focus();return}
+  S.bills=[...S.bills,{id:Date.now().toString(36),name:n,cost:c,who:$('qw').value,tab:$('qt').value}];
+  $('qn').value='';$('qc').value='';saveCfg();renderQuick();return}
+ if(d.edit){const it=S.items.find(x=>x.id===d.edit);if(!it)return;editId=it.id;$('en').value=it.name;$('ec').value=it.cost;$('ed').value=dateOf(it);$('editm').hidden=false;return}
+ if(b.id==='esave'){
+  const old=S.items.find(x=>x.id===editId);if(!old)return;
+  const n=$('en').value.trim(),c=Math.round(parseFloat($('ec').value)*100)/100,dt=$('ed').value||dateOf(old);
+  if(!n||!isFinite(c)||c<=0)return;
+  putItem({...old,name:n,cost:c,date:dt},'edited',old.name+' · '+f(old.cost)+' · '+dlabel(dateOf(old)));
+  $('editm').hidden=true;return}
+ if(d.init){const p=S.people.find(x=>x.id===d.init);if(!p)return;initFor=p.id;const o=S.people.find(x=>x.id!==p.id);
+  $('ih').textContent=o.name+' already owes '+p.name+' this amount from before. It is counted in full. Enter 0 to remove it.';
+  $('iv').value=p.init||'';$('initm').hidden=false;return}
+ if(b.id==='isave'){
+  const p=S.people.find(x=>x.id===initFor);if(!p)return;
+  const v=Math.round((parseFloat($('iv').value)||0)*100)/100;if(v<0)return;
+  const was=f(+p.init||0);
+  S.people=S.people.map(x=>x.id===p.id?{...x,init:v}:x);saveCfg();
+  w(()=>logH('startdebt',{name:'Starting debt',cost:v,tab:'own',who:p.id,date:today()},was));
+  $('initm').hidden=true;render();return}
  if(d.hdel){w(()=>deleteDoc(doc(db,base()+'/history/'+d.hdel)));return}
  if(b.id==='hclear'){if(!confirm('Clear the whole history? This can’t be undone.'))return;S.hist.forEach(h=>w(()=>deleteDoc(doc(db,base()+'/history/'+h.id))));return}
  if(b.id==='chg'){
   unsubs.forEach(u=>u());unsubs=[];code=null;S.items=[];try{localStorage.removeItem('grocCode')}catch(x){}
-  $('gate').hidden=false;$('app').hidden=true;b.hidden=true;$('hbtn').hidden=true;$('gbtn').hidden=true;$('meb').hidden=true;['hist','graph','info'].forEach(x=>$(x).hidden=true);S.hist=[];$('sync').textContent='';return}
+  $('gate').hidden=false;$('app').hidden=true;b.hidden=true;$('hbtn').hidden=true;$('gbtn').hidden=true;$('meb').hidden=true;['hist','graph','info','quick','editm','initm'].forEach(x=>$(x).hidden=true);S.hist=[];$('sync').textContent='';return}
  if(d.t){S.tab=d.t;gone=null}
  else if(d.add)return add(d.add);
  else if(d.del){const it=S.items.find(x=>x.id===d.del);if(!it)return;gone=it;delItem(it)}
