@@ -11,6 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Groceries">
+<script>try{var t=localStorage.getItem('grocTheme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <style>
 :root{--bg:#f6f4ef;--card:#fff;--ink:#1d1d1f;--mut:#6b6b70;--line:#e3e0d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151517;--card:#202024;--ink:#f1f1f3;--mut:#9a9aa2;--line:#34343a}}
@@ -111,6 +112,9 @@ details[open]>summary::before{content:"−"}
 .spt{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 #sres{margin-top:4px}
 .sp .sw{border-bottom:0;padding:4px 0 10px}
+.btn2{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 12px}
+.sub{color:var(--mut);font-size:.85rem}
+code{font-size:1.05rem;letter-spacing:.5px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -126,9 +130,11 @@ details[open]>summary::before{content:"−"}
 <div id="app" hidden>
  <nav class="tabs"><button data-t="shared">Shared</button><button data-t="own">Full item prices</button><button id="qbtn">🔁 Quick add</button></nav>
  <p id="note" class="opt"></p>
+ <div id="bk" class="undo" hidden><span id="bkt"></span><button class="lnk" id="bkd">Download</button><button class="lnk" id="bkx" aria-label="Dismiss">✕</button></div>
  <p id="msg" class="undo err" hidden></p>
  <div id="undo" class="undo" hidden><span>Item removed</span><button class="lnk" data-undo>Undo</button></div>
  <section id="sum" class="sum"></section>
+ <datalist id="names"></datalist>
  <div id="cols" class="cols"></div>
  <p class="foot"><button class="lnk" id="exp">⬇ Download Excel copy</button> <button class="lnk" id="imp">⬆ Import Excel</button><input type="file" id="xin" accept=".xlsx" hidden></p>
  <p id="xmsg" class="opt"></p>
@@ -152,17 +158,17 @@ details[open]>summary::before{content:"−"}
   <div class="mh"><b>How this app works</b><button class="lnk" data-close>✕ Close</button></div>
   <p><b>Group code.</b> Everyone who types the same code sees the same list. The data is stored online and updates live. Keep the code private. “Change code” at the bottom switches this device to another code.</p>
   <p><b>Two tabs.</b> <i>Shared</i> is for items you split. <i>Full item prices</i> is for items one person paid in full for the other, so the other person owes the whole price.</p>
-  <p><b>Adding items.</b> Add each item under the person who paid. Type the item and the cost, check the date (it starts as today), then tap Add.</p>
+  <p><b>Adding items.</b> Add each item under the person who paid. Type the item and the cost, check the date (it starts as today), then tap Add. Names you used before are suggested as you type, and picking one fills in its last cost.</p>
   <p><b>Covered cost.</b> This is what each person has covered: their shared items plus their full-price items. Shared items always count as half, because the other person only owes half, so type the full price.</p>
   <p><b>Arrow and amount.</b> The arrow points to the person who covered more. The amount in the middle is what the other person owes.</p>
   <p><b>Lists.</b> Items are grouped by year and month. Tap a year or month to open or close it. Tap ✕ on an item to delete it, and use Undo right after if it was a mistake.</p>
   <p><b>History (🕘).</b> A log of items that were added, edited, or deleted. Tap Restore on a deleted item to put it back. Choose your name next to “I’m” at the bottom of the page, so it shows who did what.</p>
   <p><b>Graph (📊).</b> Shows how the balance changes over time, and how much each person covered per month.</p>
-  <p><b>Settings (⚙️).</b> Rename people, change colors, and set a starting debt: a debt that already existed before you started using the app. It is counted in full for that person.</p>
+  <p><b>Settings (⚙️).</b> Rename people, change colors, and set a starting debt: a debt that already existed before you started using the app. It is counted in full for that person. Settings also shows your group code (hidden until you tap Show), your last Excel backup date, and a theme choice (Auto, Light, or Dark) for this device.</p>
   <p><b>Edit.</b> Tap ✎ on an item to change its name, cost, or date.</p>
   <p><b>Quick add (🔁).</b> Save regular bills like rent or internet once, then add them with one tap.</p>
   <p><b>No signal.</b> The app keeps a copy of your data on the phone, so you can open it and add items offline. Everything syncs when you are back online.</p>
-  <p><b>Excel.</b> The button at the bottom downloads a copy that looks like your spreadsheet. It also has a “Log” sheet, which is what Import Excel reads.</p>
+  <p><b>Excel.</b> The button at the bottom downloads a copy that looks like your spreadsheet. It also has a “Log” sheet, which is what Import Excel reads. If you haven’t downloaded a copy for 30 days, a reminder appears at the top.</p>
   <p><b>Search (🔍).</b> Find an item in all months. You can search by item name, person, amount, or date.</p>
   <p><b>Import Excel.</b> Loads a file downloaded from this app back in, so it works as a backup. Items already in the app are skipped.</p>
  </div>
@@ -211,7 +217,7 @@ details[open]>summary::before{content:"−"}
  </div>
 </div>
 <p class="foot"><span id="sync"></span> <button id="chg" class="lnk" hidden>Change code</button> <span id="meb" hidden>· <label>I’m <select id="me" aria-label="Current user on this device"></select></label></span></p>
-<p class="foot" style="margin-top:4px">v1.2.0</p>
+<p class="foot" style="margin-top:4px">v1.3.0</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script type="module">
@@ -235,8 +241,8 @@ const dlabel=s=>new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10)).toLocaleD
 const sum=a=>a.reduce((t,i)=>t+i.cost,0);
 const f=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={tab:'shared',people:DEF(),even:true,items:[],hist:[],bills:[]},code=null,gone=null,pick=null,unsubs=[],UI={},me='',gv='bal',editId=null,initFor=null;
-try{code=localStorage.getItem('grocCode');me=localStorage.getItem('grocMe')||''}catch(e){}
+let S={tab:'shared',people:DEF(),even:true,items:[],hist:[],bills:[],lastBackup:''},code=null,gone=null,pick=null,unsubs=[],UI={},me='',gv='bal',editId=null,initFor=null,th='',showCode=false,LASTC={};
+try{code=localStorage.getItem('grocCode');me=localStorage.getItem('grocMe')||'';th=localStorage.getItem('grocTheme')||''}catch(e){}
 const isOpen=(k,d)=>k in UI?UI[k]:d;
 
 const base=()=>'households/'+code;
@@ -244,7 +250,7 @@ const fail=e=>{
  $('sync').textContent='Can’t connect. Check the code and your internet.';
  const m=$('msg');m.textContent=e&&e.code==='permission-denied'?'Access denied. Check the Firestore rules.':'Couldn’t save. Check your connection.';m.hidden=false};
 const w=async fn=>{try{await fn()}catch(e){fail(e)}};
-const saveCfg=()=>w(()=>setDoc(doc(db,base()+'/meta/config'),{people:S.people,even:S.even,bills:S.bills}));
+const saveCfg=()=>w(()=>setDoc(doc(db,base()+'/meta/config'),{people:S.people,even:S.even,bills:S.bills,lastBackup:S.lastBackup}));
 const logH=(act,it,was='')=>setDoc(doc(db,base()+'/history/'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)),{ts:Date.now(),act,name:it.name,cost:it.cost,tab:it.tab,who:it.who,for:'',date:it.date||'',was,iid:it.id||'',by:me});
 const putItem=(it,act='added',was='')=>w(async()=>{await Promise.all([setDoc(doc(db,base()+'/items/'+it.id),{tab:it.tab,who:it.who,name:it.name,cost:it.cost,ts:it.ts,date:it.date||'',for:''}),logH(act,it,was)])});
 const delItem=it=>w(async()=>{await Promise.all([deleteDoc(doc(db,base()+'/items/'+it.id)),logH('deleted',it)])});
@@ -282,7 +288,7 @@ function render(){
     const arr=ms[m].sort((x,z)=>dateOf(z).localeCompare(dateOf(x))||z.ts-x.ts),mk=k+'|'+y+'-'+m;
     return `<details data-k="${mk}" ${isOpen(mk,y===cy&&m===cm)?'open':''}><summary><span class="sl">${mname(m)}</span><span class="sub">${arr.length} · ${f(sum(arr))}</span></summary><ul>${arr.map(item).join('')||'<li class="empty">No items yet</li>'}</ul></details>`}).join('');
    return `<details data-k="${yk}" ${isOpen(yk,y===cy)?'open':''}><summary><span class="sl">${y}</span><span class="sub">${f(ysum)}</span></summary>${mh}</details>`}).join('');
-  return `<div class="col" style="--c:${c}"><h2 class="hd" style="background:${c};color:${inkOf(c)}"><span class="nm">${esc(p.name)}</span></h2><div class="add"><input class="n" id="n${p.id}" placeholder="Item"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><div class="add2"><input type="date" id="d${p.id}" value="${cd}" aria-label="Date"></div>${body}</div>`}).join('');
+  return `<div class="col" style="--c:${c}"><h2 class="hd" style="background:${c};color:${inkOf(c)}"><span class="nm">${esc(p.name)}</span></h2><div class="add"><input class="n" id="n${p.id}" placeholder="Item" list="names" autocomplete="off"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><div class="add2"><input type="date" id="d${p.id}" value="${cd}" aria-label="Date"></div>${body}</div>`}).join('');
  for(const id in keep){const e=$(id);if(e&&keep[id]!=='')e.value=keep[id]}
  if(fid&&$(fid)){$(fid).focus();try{$(fid).setSelectionRange(fpos,fpos)}catch(e){}}
  $('undo').hidden=!gone;
@@ -290,6 +296,7 @@ function render(){
  if(!$('graph').hidden)renderGraph();
  if(!$('quick').hidden)renderQuick();
  if(!$('search').hidden)renderSearch();
+ renderBackup();buildNames();
  renderMe();
 }
 
@@ -346,6 +353,37 @@ function renderMe(){
  const h='<option value="">not set</option>'+S.people.map(p=>`<option value="${p.id}" ${p.id===me?'selected':''}>${esc(p.name)}</option>`).join('');
  if($('me').innerHTML!==h)$('me').innerHTML=h;
 }
+const applyTheme=()=>{const r=document.documentElement;th?r.setAttribute('data-theme',th):r.removeAttribute('data-theme')};
+async function copyCode(){
+ const m=$('cmsg');
+ try{await navigator.clipboard.writeText(code);m.textContent='Copied'}
+ catch(e){
+  try{const ta=document.createElement('textarea');ta.value=code;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();m.textContent='Copied'}
+  catch(x){showCode=true;renderSettings()}}
+}
+function renderBackup(){
+ const days=S.lastBackup?dnum(today())-dnum(S.lastBackup):null;
+ let snooze=0;try{snooze=+localStorage.getItem('grocSnooze')||0}catch(e){}
+ const due=S.items.length>0&&(days===null||days>=30)&&Date.now()>snooze;
+ $('bk').hidden=!due;
+ if(due)$('bkt').textContent=days===null?'No Excel backup yet.':'Last Excel backup was '+days+' days ago.';
+}
+function buildNames(){
+ const cnt={},disp={},last={};
+ [...S.items].sort((a,b)=>dateOf(a).localeCompare(dateOf(b))||a.ts-b.ts).forEach(i=>{
+  const k=String(i.name).trim().toLowerCase();if(!k)return;
+  cnt[k]=(cnt[k]||0)+1;disp[k]=String(i.name).trim();last[k]=i.cost});
+ LASTC=last;
+ $('names').innerHTML=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||a.localeCompare(b)).slice(0,150).map(k=>`<option value="${esc(disp[k])}"></option>`).join('');
+}
+function settingsExtra(){
+ const days=S.lastBackup?dnum(today())-dnum(S.lastBackup):null;
+ const bk=S.lastBackup?'Last Excel copy: '+dlabel(S.lastBackup)+' '+S.lastBackup.slice(0,4)+' ('+days+' day'+(days===1?'':'s')+' ago).':'No Excel copy downloaded yet.';
+ const tb=(v,l)=>`<button data-th="${v}" class="${th===v?'on':''}">${l}</button>`;
+ return `<div class="sp"><div class="spt"><b>Theme (this device)</b></div><div class="gt">${tb('','Auto')}${tb('light','Light')}${tb('dark','Dark')}</div></div>
+<div class="sp"><div class="spt"><b>Group code</b></div><p style="margin:0 0 8px"><code>${showCode?esc(code):'••••••••'}</code></p><button class="btn2" id="scode">${showCode?'Hide':'Show'}</button> <button class="btn2" id="ccopy">Copy</button> <span id="cmsg" class="sub"></span><p class="sub" style="margin:8px 0 0">Share it only with the people you split with.</p></div>
+<div class="sp"><div class="spt"><b>Backup</b></div><p style="margin:0 0 8px">${bk}</p><button class="btn2" id="sbk">Download Excel copy</button></div>`;
+}
 function renderSettings(){
  const ppl=S.people;
  $('sbody').innerHTML=ppl.map((p,i)=>{
@@ -353,7 +391,7 @@ function renderSettings(){
   return `<div class="sp"><div class="spt"><i class="sq" style="background:${c}"></i><b>Person ${i+1}</b></div>
 <div class="fm"><label>Name<input data-nm="${p.id}" value="${esc(p.name)}" maxlength="20"></label></div>
 <div class="sw">${COLS.map(([cn,hx])=>`<button data-col="${hx}" data-pid="${p.id}" title="${cn}" aria-label="${cn}" style="background:${hx}${hx===c?';outline:3px solid var(--ink)':''}"></button>`).join('')}</div>
-<div class="fm"><label>Starting debt (${esc(o.name)} already owes ${esc(p.name)})<input data-iv="${p.id}" type="number" inputmode="decimal" step="any" min="0" placeholder="0.00" value="${+p.init||''}"></label></div></div>`}).join('');
+<div class="fm"><label>Starting debt (${esc(o.name)} already owes ${esc(p.name)})<input data-iv="${p.id}" type="number" inputmode="decimal" step="any" min="0" placeholder="0.00" value="${+p.init||''}"></label></div></div>`}).join('')+settingsExtra();
 }
 function renderSearch(){
  const q=$('sq').value.trim().toLowerCase(),ppl=S.people,nm=id=>(ppl.find(p=>p.id===id)||{name:'?'}).name;
@@ -471,6 +509,7 @@ async function exportXlsx(){
   a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   a.download='shared-groceries-'+today()+'.xlsx';document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  S.lastBackup=today();saveCfg();render();if(!$('sett').hidden)renderSettings();
  }catch(e){m.textContent='Couldn’t create the Excel file.';m.hidden=false}
 }
 function connect(c){
@@ -483,7 +522,7 @@ function connect(c){
  unsubs.push(onSnapshot(collection(db,b+'/history'),s=>{S.hist=s.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>y.ts-x.ts);renderHist()},()=>{}));
  unsubs.push(onSnapshot(doc(db,b+'/meta/config'),s=>{
   const d=s.exists()?s.data():null;
-  S.people=d&&d.people&&d.people.length>=2?d.people.slice(0,2):DEF();S.bills=d&&Array.isArray(d.bills)?d.bills:[];S.even=true;render()},fail));
+  S.people=d&&d.people&&d.people.length>=2?d.people.slice(0,2):DEF();S.bills=d&&Array.isArray(d.bills)?d.bills:[];S.lastBackup=d&&d.lastBackup||'';S.even=true;render()},fail));
  render();
 }
 function join(){
@@ -502,8 +541,13 @@ document.addEventListener('click',e=>{
  if(b.id==='gbtn'){$('graph').hidden=false;renderGraph();return}
  if(b.id==='ibtn'){$('info').hidden=false;return}
  if(b.id==='sbtn'){$('search').hidden=false;renderSearch();$('sq').focus();return}
- if(b.id==='cbtn'){renderSettings();$('sett').hidden=false;return}
+ if(b.id==='cbtn'){showCode=false;renderSettings();$('sett').hidden=false;return}
  if(b.id==='imp'){$('xin').click();return}
+ if(d.th!==undefined){th=d.th;try{th?localStorage.setItem('grocTheme',th):localStorage.removeItem('grocTheme')}catch(x){}applyTheme();renderSettings();return}
+ if(b.id==='scode'){showCode=!showCode;renderSettings();return}
+ if(b.id==='ccopy'){copyCode();return}
+ if(b.id==='sbk'||b.id==='bkd'){exportXlsx();return}
+ if(b.id==='bkx'){try{localStorage.setItem('grocSnooze',Date.now()+7*864e5)}catch(x){}$('bk').hidden=true;return}
  if(d.hrest){
   const h=S.hist.find(x=>x.id===d.hrest);if(!h||h.restored)return;
   const mark=()=>w(()=>setDoc(doc(db,base()+'/history/'+h.id),{restored:true},{merge:true}));
@@ -554,7 +598,13 @@ document.addEventListener('change',e=>{
  if(t.id==='xin'&&t.files&&t.files[0]){importXlsx(t.files[0]);t.value=''}
  if(t.id==='me'){me=t.value;try{localStorage.setItem('grocMe',me)}catch(x){}}
 });
-document.addEventListener('input',e=>{if(e.target.id==='sq')renderSearch()});
+document.addEventListener('input',e=>{
+ const t=e.target;
+ if(t.id==='sq')renderSearch();
+ else if(t.matches&&t.matches('.add .n')){
+  const ci=$('c'+t.id.slice(1)),m=LASTC[t.value.trim().toLowerCase()];
+  if(m!==undefined&&ci&&!ci.value)ci.value=m}
+});
 document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)UI[k]=e.target.open},true);
 document.addEventListener('click',e=>{if(e.target.classList&&e.target.classList.contains('modal'))e.target.hidden=true});
 document.addEventListener('keydown',e=>{
