@@ -115,6 +115,9 @@ details[open]>summary::before{content:"−"}
 .btn2{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 12px}
 .sub{color:var(--mut);font-size:.85rem}
 code{font-size:1.05rem;letter-spacing:.5px;overflow-wrap:anywhere}
+.gt.vsw{display:none;margin:0 0 10px}
+@media (max-width:620px){.gt.vsw{display:flex}.col.hid{display:none}}
+.vsw button{flex:1;max-width:220px}
 </style>
 </head>
 <body>
@@ -135,6 +138,7 @@ code{font-size:1.05rem;letter-spacing:.5px;overflow-wrap:anywhere}
  <div id="undo" class="undo" hidden><span>Item removed</span><button class="lnk" data-undo>Undo</button></div>
  <section id="sum" class="sum"></section>
  <datalist id="names"></datalist>
+ <div id="vsw" class="gt vsw"></div>
  <div id="cols" class="cols"></div>
  <p class="foot"><button class="lnk" id="exp">⬇ Download Excel copy</button> <button class="lnk" id="imp">⬆ Import Excel</button><input type="file" id="xin" accept=".xlsx" hidden></p>
  <p id="xmsg" class="opt"></p>
@@ -161,10 +165,11 @@ code{font-size:1.05rem;letter-spacing:.5px;overflow-wrap:anywhere}
   <p><b>Adding items.</b> Add each item under the person who paid. Type the item and the cost, check the date (it starts as today), then tap Add. Names you used before are suggested as you type, and picking one fills in its last cost.</p>
   <p><b>Covered cost.</b> This is what each person has covered: their shared items plus their full-price items. Shared items always count as half, because the other person only owes half, so type the full price.</p>
   <p><b>Arrow and amount.</b> The arrow points to the person who covered more. The amount in the middle is what the other person owes.</p>
+  <p><b>Phone view.</b> On a small screen the app shows one person’s list at a time, so you don’t have to scroll far. It opens on your own list, so set “I’m” in Settings. Tap a name above the lists to switch.</p>
   <p><b>Lists.</b> Items are grouped by year and month. Tap a year or month to open or close it. Tap ✕ on an item to delete it, and use Undo right after if it was a mistake.</p>
-  <p><b>History (🕘).</b> A log of items that were added, edited, or deleted. Tap Restore on a deleted item to put it back. Choose your name next to “I’m” at the bottom of the page, so it shows who did what.</p>
+  <p><b>History (🕘).</b> A log of items that were added, edited, or deleted. Tap Restore on a deleted item to put it back. Choose who you are under “I’m” in Settings, so it shows who did what.</p>
   <p><b>Graph (📊).</b> Shows how the balance changes over time, and how much each person covered per month.</p>
-  <p><b>Settings (⚙️).</b> Rename people, change colors, and set a starting debt: a debt that already existed before you started using the app. It is counted in full for that person. Settings also shows your group code (hidden until you tap Show), your last Excel backup date, and a theme choice (Auto, Light, or Dark) for this device.</p>
+  <p><b>Settings (⚙️).</b> Rename people, change colors, and set a starting debt: a debt that already existed before you started using the app. It is counted in full for that person. Settings also shows your group code (hidden until you tap Show), your last Excel backup date, a theme choice (Auto, Light, or Dark), and who you are on this device (“I’m”).</p>
   <p><b>Edit.</b> Tap ✎ on an item to change its name, cost, or date.</p>
   <p><b>Quick add (🔁).</b> Save regular bills like rent or internet once, then add them with one tap.</p>
   <p><b>No signal.</b> The app keeps a copy of your data on the phone, so you can open it and add items offline. Everything syncs when you are back online.</p>
@@ -216,8 +221,8 @@ code{font-size:1.05rem;letter-spacing:.5px;overflow-wrap:anywhere}
   <p><button id="qsave" class="btn">Save bill</button></p>
  </div>
 </div>
-<p class="foot"><span id="sync"></span> <button id="chg" class="lnk" hidden>Change code</button> <span id="meb" hidden>· <label>I’m <select id="me" aria-label="Current user on this device"></select></label></span></p>
-<p class="foot" style="margin-top:4px">v1.3.0</p>
+<p class="foot"><span id="sync"></span> <button id="chg" class="lnk" hidden>Change code</button></p>
+<p class="foot" style="margin-top:4px">v1.4.0</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script type="module">
@@ -241,7 +246,7 @@ const dlabel=s=>new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10)).toLocaleD
 const sum=a=>a.reduce((t,i)=>t+i.cost,0);
 const f=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={tab:'shared',people:DEF(),even:true,items:[],hist:[],bills:[],lastBackup:''},code=null,gone=null,pick=null,unsubs=[],UI={},me='',gv='bal',editId=null,initFor=null,th='',showCode=false,LASTC={};
+let S={tab:'shared',people:DEF(),even:true,items:[],hist:[],bills:[],lastBackup:''},code=null,gone=null,pick=null,unsubs=[],UI={},me='',gv='bal',editId=null,initFor=null,th='',showCode=false,LASTC={},vw='';
 try{code=localStorage.getItem('grocCode');me=localStorage.getItem('grocMe')||'';th=localStorage.getItem('grocTheme')||''}catch(e){}
 const isOpen=(k,d)=>k in UI?UI[k]:d;
 
@@ -280,6 +285,8 @@ function render(){
  else{const hi=diff>0?B:A,lo=diff>0?A:B;mid=`<div class="arrow">${hi===B?'▶▶▶':'◀◀◀'}</div><div class="owed">${f(Math.abs(diff))}</div><div class="who">${esc(lo.name)} owes ${esc(hi.name)}</div>`}
  $('sum').innerHTML=box(A)+`<div class="mid">${mid}</div>`+box(B);
  const item=x=>`<li><div class="it"><span>${esc(x.name)}</span><small>${dlabel(dateOf(x))}</small></div><span class="amt">${f(x.cost)}</span><button data-edit="${esc(x.id)}" aria-label="Edit ${esc(x.name)}">✎</button><button data-del="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">✕</button></li>`;
+ const show=ppl.some(p=>p.id===vw)?vw:(ppl.some(p=>p.id===me)?me:ppl[0].id);
+ $('vsw').innerHTML=ppl.map(p=>{const c=colorOf(p),on=p.id===show;return `<button data-vw="${p.id}" style="${on?`background:${c};color:${inkOf(c)};border-color:${c}`:''}">${esc(p.name)}${p.id===me?' (me)':''}</button>`}).join('');
  $('cols').innerHTML=ppl.map(p=>{
   const c=colorOf(p),Y=groups(S.items.filter(i=>i.who===p.id&&i.tab===k));
   const body=Object.keys(Y).sort().reverse().map(y=>{
@@ -288,7 +295,7 @@ function render(){
     const arr=ms[m].sort((x,z)=>dateOf(z).localeCompare(dateOf(x))||z.ts-x.ts),mk=k+'|'+y+'-'+m;
     return `<details data-k="${mk}" ${isOpen(mk,y===cy&&m===cm)?'open':''}><summary><span class="sl">${mname(m)}</span><span class="sub">${arr.length} · ${f(sum(arr))}</span></summary><ul>${arr.map(item).join('')||'<li class="empty">No items yet</li>'}</ul></details>`}).join('');
    return `<details data-k="${yk}" ${isOpen(yk,y===cy)?'open':''}><summary><span class="sl">${y}</span><span class="sub">${f(ysum)}</span></summary>${mh}</details>`}).join('');
-  return `<div class="col" style="--c:${c}"><h2 class="hd" style="background:${c};color:${inkOf(c)}"><span class="nm">${esc(p.name)}</span></h2><div class="add"><input class="n" id="n${p.id}" placeholder="Item" list="names" autocomplete="off"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><div class="add2"><input type="date" id="d${p.id}" value="${cd}" aria-label="Date"></div>${body}</div>`}).join('');
+  return `<div class="col${p.id===show?'':' hid'}" style="--c:${c}"><h2 class="hd" style="background:${c};color:${inkOf(c)}"><span class="nm">${esc(p.name)}</span></h2><div class="add"><input class="n" id="n${p.id}" placeholder="Item" list="names" autocomplete="off"><input class="c" id="c${p.id}" type="number" inputmode="decimal" step="any" placeholder="Cost"><button data-add="${p.id}">Add</button></div><div class="add2"><input type="date" id="d${p.id}" value="${cd}" aria-label="Date"></div>${body}</div>`}).join('');
  for(const id in keep){const e=$(id);if(e&&keep[id]!=='')e.value=keep[id]}
  if(fid&&$(fid)){$(fid).focus();try{$(fid).setSelectionRange(fpos,fpos)}catch(e){}}
  $('undo').hidden=!gone;
@@ -297,7 +304,6 @@ function render(){
  if(!$('quick').hidden)renderQuick();
  if(!$('search').hidden)renderSearch();
  renderBackup();buildNames();
- renderMe();
 }
 
 function add(p){
@@ -349,10 +355,6 @@ function renderGraph(){
  const lg=gv==='mon'?`<div class="legend"><span><i class="sq" style="background:${cA}"></i>${esc(A.name)}</span><span><i class="sq" style="background:${cB}"></i>${esc(B.name)}</span></div>`:'';
  $('gbody').innerHTML=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${gv==='bal'?'Balance over time':'Monthly covered cost'}">${s}</svg>${lg}<p class="opt">${note}</p>`;
 }
-function renderMe(){
- const h='<option value="">not set</option>'+S.people.map(p=>`<option value="${p.id}" ${p.id===me?'selected':''}>${esc(p.name)}</option>`).join('');
- if($('me').innerHTML!==h)$('me').innerHTML=h;
-}
 const applyTheme=()=>{const r=document.documentElement;th?r.setAttribute('data-theme',th):r.removeAttribute('data-theme')};
 async function copyCode(){
  const m=$('cmsg');
@@ -379,8 +381,9 @@ function buildNames(){
 function settingsExtra(){
  const days=S.lastBackup?dnum(today())-dnum(S.lastBackup):null;
  const bk=S.lastBackup?'Last Excel copy: '+dlabel(S.lastBackup)+' '+S.lastBackup.slice(0,4)+' ('+days+' day'+(days===1?'':'s')+' ago).':'No Excel copy downloaded yet.';
+ const meOpts='<option value="">not set</option>'+S.people.map(p=>`<option value="${p.id}" ${p.id===me?'selected':''}>${esc(p.name)}</option>`).join('');
  const tb=(v,l)=>`<button data-th="${v}" class="${th===v?'on':''}">${l}</button>`;
- return `<div class="sp"><div class="spt"><b>Theme (this device)</b></div><div class="gt">${tb('','Auto')}${tb('light','Light')}${tb('dark','Dark')}</div></div>
+ return `<div class="sp"><div class="spt"><b>This device</b></div><div class="fm"><label>I’m<select id="me">${meOpts}</select></label></div><div class="fm"><label>Theme</label></div><div class="gt">${tb('','Auto')}${tb('light','Light')}${tb('dark','Dark')}</div></div>
 <div class="sp"><div class="spt"><b>Group code</b></div><p style="margin:0 0 8px"><code>${showCode?esc(code):'••••••••'}</code></p><button class="btn2" id="scode">${showCode?'Hide':'Show'}</button> <button class="btn2" id="ccopy">Copy</button> <span id="cmsg" class="sub"></span><p class="sub" style="margin:8px 0 0">Share it only with the people you split with.</p></div>
 <div class="sp"><div class="spt"><b>Backup</b></div><p style="margin:0 0 8px">${bk}</p><button class="btn2" id="sbk">Download Excel copy</button></div>`;
 }
@@ -514,7 +517,7 @@ async function exportXlsx(){
 }
 function connect(c){
  unsubs.forEach(u=>u());unsubs=[];
- $('gate').hidden=true;$('app').hidden=false;$('chg').hidden=false;$('hbtn').hidden=false;$('gbtn').hidden=false;$('sbtn').hidden=false;$('cbtn').hidden=false;$('meb').hidden=false;$('sync').textContent='Connecting…';
+ $('gate').hidden=true;$('app').hidden=false;$('chg').hidden=false;$('hbtn').hidden=false;$('gbtn').hidden=false;$('sbtn').hidden=false;$('cbtn').hidden=false;$('sync').textContent='Connecting…';
  const b='households/'+c;
  unsubs.push(onSnapshot(collection(db,b+'/items'),{includeMetadataChanges:true},s=>{
   S.items=s.docs.map(d=>({id:d.id,...d.data()}));
@@ -543,6 +546,7 @@ document.addEventListener('click',e=>{
  if(b.id==='sbtn'){$('search').hidden=false;renderSearch();$('sq').focus();return}
  if(b.id==='cbtn'){showCode=false;renderSettings();$('sett').hidden=false;return}
  if(b.id==='imp'){$('xin').click();return}
+ if(d.vw){vw=d.vw;render();return}
  if(d.th!==undefined){th=d.th;try{th?localStorage.setItem('grocTheme',th):localStorage.removeItem('grocTheme')}catch(x){}applyTheme();renderSettings();return}
  if(b.id==='scode'){showCode=!showCode;renderSettings();return}
  if(b.id==='ccopy'){copyCode();return}
@@ -576,7 +580,7 @@ document.addEventListener('click',e=>{
  if(b.id==='hclear'){if(!confirm('Clear the whole history? This can’t be undone.'))return;S.hist.forEach(h=>w(()=>deleteDoc(doc(db,base()+'/history/'+h.id))));return}
  if(b.id==='chg'){
   unsubs.forEach(u=>u());unsubs=[];code=null;S.items=[];try{localStorage.removeItem('grocCode')}catch(x){}
-  $('gate').hidden=false;$('app').hidden=true;b.hidden=true;$('hbtn').hidden=true;$('gbtn').hidden=true;$('sbtn').hidden=true;$('cbtn').hidden=true;$('meb').hidden=true;['hist','graph','info','quick','editm','sett','search'].forEach(x=>$(x).hidden=true);S.hist=[];$('sync').textContent='';return}
+  $('gate').hidden=false;$('app').hidden=true;b.hidden=true;$('hbtn').hidden=true;$('gbtn').hidden=true;$('sbtn').hidden=true;$('cbtn').hidden=true;['hist','graph','info','quick','editm','sett','search'].forEach(x=>$(x).hidden=true);S.hist=[];$('sync').textContent='';return}
  if(d.t){S.tab=d.t;gone=null}
  else if(d.add)return add(d.add);
  else if(d.del){const it=S.items.find(x=>x.id===d.del);if(!it)return;gone=it;delItem(it)}
@@ -596,7 +600,7 @@ document.addEventListener('change',e=>{
    w(()=>logH('startdebt',{name:'Starting debt',cost:v,tab:'own',who:p.id,date:today()},was));
    render()}}
  if(t.id==='xin'&&t.files&&t.files[0]){importXlsx(t.files[0]);t.value=''}
- if(t.id==='me'){me=t.value;try{localStorage.setItem('grocMe',me)}catch(x){}}
+ if(t.id==='me'){me=t.value;vw='';try{localStorage.setItem('grocMe',me)}catch(x){}render()}
 });
 document.addEventListener('input',e=>{
  const t=e.target;
